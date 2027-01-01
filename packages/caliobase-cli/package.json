@@ -1,6 +1,6 @@
 {
   "name": "@caliobase/cli",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "type": "commonjs",
   "main": "src/index.js",
   "bin": {
