@@ -1,4 +1,3 @@
-import { Transporter } from 'nodemailer';
 import { EmailLayout } from '../emails/layout';
 import { Role } from '../entity-module/roles';
 
@@ -6,6 +5,18 @@ export const TOKEN_TOKEN = `\${token}` as const;
 
 export type TokenAbsoluteUrl =
   `https://${string}${typeof TOKEN_TOKEN}${string}`;
+
+/**
+ * The part of a mail transport that Caliobase calls. Any Nodemailer version's
+ * transport fits, so a site can update Nodemailer separately from Caliobase.
+ */
+export interface EmailTransport {
+  sendMail(message: {
+    to: string;
+    subject: string;
+    html: string;
+  }): Promise<unknown>;
+}
 
 export type MetaUrls = {
   forgotPassword: TokenAbsoluteUrl;
@@ -26,7 +37,7 @@ export type CaliobaseConfigOptions = Overwrite<
 
 export class CaliobaseConfig {
   urls!: MetaUrls;
-  emailTransport!: Transporter;
+  emailTransport!: EmailTransport;
   guestRole!: Role | false;
   allowCreateOwnOrganizations!: boolean;
   emailTemplates?: {

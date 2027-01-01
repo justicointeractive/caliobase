@@ -48,7 +48,7 @@
     "aws-cdk-lib": "^2.38.1",
     "axios": "^1.22.0",
     "bcrypt": "^6.0.0",
-    "better-sqlite3": "^9.4.1",
+    "better-sqlite3": "^12.11.1",
     "bytes": "^3.1.2",
     "cd": "^0.3.3",
     "change-case": "^4.1.2",
