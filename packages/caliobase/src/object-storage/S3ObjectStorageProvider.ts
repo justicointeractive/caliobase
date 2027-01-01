@@ -31,6 +31,9 @@ export type S3ObjectStorageProviderOptions = {
 export class S3ObjectStorageProvider extends AbstractObjectStorageProvider {
   s3 = new S3({
     endpoint: this.options.endpoint,
+    // Newer AWS clients otherwise sign an empty-body checksum into upload URLs,
+    // and S3 then rejects the file that is sent to them.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
   });
 
   constructor(
