@@ -10,15 +10,14 @@ export const workspaceProjectVersions = {
 };
 
 export const versions = {
-  nodemailer: '^6.7.5',
-  '@types/nodemailer': '^6.4.4',
+  nodemailer: '^10.1.4',
   '@nestjs/swagger': require('@nestjs/swagger/package.json').version as string,
   '@nestjs/common': require('@nestjs/common/package.json').version as string,
   '@nestjs/core': require('@nestjs/core/package.json').version as string,
   '@nestjs/platform-express': require('@nestjs/platform-express/package.json').version as string,
   '@nestjs/schematics': require('@nestjs/schematics/package.json').version as string,
   '@nestjs/testing': require('@nestjs/testing/package.json').version as string,
-  '@aws-sdk/client-ses': '^3.171.0',
+  '@aws-sdk/client-sesv2': '^3.1000.0',
   ...workspaceProjectVersions,
 };
 /* eslint-enable @typescript-eslint/no-var-requires */

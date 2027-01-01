@@ -148,7 +148,7 @@ export class Caliobase extends Construct {
 
     taskDefinition.taskRole.addToPrincipalPolicy(
       new PolicyStatement({
-        actions: ['SES:SendRawEmail'],
+        actions: ['SES:SendEmail', 'SES:SendRawEmail'],
         resources: ['*'],
         effect: Effect.ALLOW,
       })

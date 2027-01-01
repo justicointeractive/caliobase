@@ -111,6 +111,26 @@ Use `@caliobase/cli <path-to-content-client> command [args...]` for scriptable
 access to a downstream app's generated content client. The CLI can list generated
 methods, call methods with JSON arguments, log in, and exchange machine tokens.
 
+### Security overrides for API sites
+
+NestJS 10 pins exact versions of some packages that have published advisories,
+so Caliobase can't update them for a site. npm only applies `overrides` from
+the site's own root `package.json`. Add these, then run `npm install`:
+
+```json
+"overrides": {
+  "@nestjs/platform-express": {
+    "multer": "^2.5.0",
+    "body-parser": "^1.20.9",
+    "express": "^4.22.3"
+  },
+  "@nestjs/swagger": {
+    "js-yaml": "^4.3.3",
+    "lodash": "^4.18.1"
+  }
+}
+```
+
 ## ☁ Nx Cloud
 
 ### Distributed Computation Caching & Distributed Task Execution
