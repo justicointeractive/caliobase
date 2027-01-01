@@ -91,7 +91,7 @@ function ContentCard({
               {details.map((field) => (
                 <div key={field.property} className="contents">
                   <dt className="text-gray-600">{field.label}</dt>
-                  <dd className="overflow-hidden [&>:empty]:before:content-['–']">
+                  <dd className="overflow-hidden [&>:empty]:before:content-['-']">
                     <TableCell field={field} item={item} />
                   </dd>
                 </div>
