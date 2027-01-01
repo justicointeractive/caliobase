@@ -2,8 +2,16 @@
   "name": "use-async-effect-state",
   "version": "0.2.51",
   "dependencies": {
-    "react": "^18.2.0",
     "rxjs": "^7.0.0"
+  },
+  "peerDependencies": {
+    "@types/react": "^18.0.0",
+    "react": "^18.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/react": {
+      "optional": true
+    }
   },
   "repository": {
     "type": "git",
