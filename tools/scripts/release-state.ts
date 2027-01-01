@@ -187,3 +187,33 @@ export function checkBuiltManifests(
     }
   }
 }
+/**
+ * npm accepts a publish minutes before it lists the version, so poll until
+ * nothing is missing. Returns what is still missing at the limit. Errors thrown
+ * by the check are never retried.
+ */
+export async function waitForPublished(
+  findMissing: (pending: ReleaseProject[]) => ReleaseProject[],
+  specs: ReleaseProject[],
+  {
+    timeoutMs = 10 * 60_000,
+    intervalMs = 15_000,
+    now = Date.now,
+    sleep = (ms: number) =>
+      new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  } = {}
+): Promise<ReleaseProject[]> {
+  const deadline = now() + timeoutMs;
+  let missing = findMissing(specs);
+  while (missing.length && now() < deadline) {
+    console.log(`Waiting for npm to list: ${packageVersions(missing)}`);
+    await sleep(Math.min(intervalMs, deadline - now()));
+    missing = findMissing(missing);
+  }
+  return missing;
+}
+export function packageVersions(specs: ReleaseProject[]): string {
+  return specs
+    .map(({ manifest }) => `${manifest.name}@${manifest.version}`)
+    .join(', ');
+}
