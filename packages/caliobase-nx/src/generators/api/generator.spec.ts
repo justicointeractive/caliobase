@@ -153,6 +153,7 @@ describe('api generator', () => {
           qs: '^6.0.0',
         },
         '@nestjs/swagger': '7.3.0',
+        '@nestjs/microservices': apiOverrides['@nestjs/microservices'],
         editorconfig: apiOverrides['editorconfig'],
         leftpad: '1.0.0',
       });

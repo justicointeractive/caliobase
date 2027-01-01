@@ -51,7 +51,9 @@ export const versions = {
 
 /**
  * Without these, npm installs versions with published advisories: NestJS 10 pins
- * some, and Nx's build tools hold back minimatch. The root README lists them too.
+ * some, and Nx's build tools hold back minimatch. The ioredis entry lets npm
+ * install NestJS 10 and TypeORM 0.3 with overrides and no lockfile. The root
+ * README lists them all too.
  */
 export const apiOverrides: Record<string, Record<string, string>> = {
   '@nestjs/platform-express': {
@@ -62,6 +64,9 @@ export const apiOverrides: Record<string, Record<string, string>> = {
   '@nestjs/swagger': {
     'js-yaml': '^4.3.3',
     lodash: '^4.18.1',
+  },
+  '@nestjs/microservices': {
+    ioredis: '^5.0.4',
   },
   editorconfig: {
     minimatch: '^9.0.9',

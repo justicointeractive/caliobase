@@ -5,7 +5,13 @@
  */
 import { strict as assert } from 'node:assert';
 import { ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DataSource } from 'typeorm';
@@ -132,6 +138,11 @@ async function main() {
       folder,
       env
     );
+    // npm resolves more strictly when a project has no lockfile.
+    const fresh = join(folder, 'no-lockfile');
+    mkdirSync(fresh);
+    copyFileSync(join(site, 'package.json'), join(fresh, 'package.json'));
+    await run('npm', ['install', '--package-lock-only'], fresh, env);
     await run('npx', ['nx', 'run', 'client:generate-sources'], site, env);
     for (const project of [
       'apps/api/tsconfig.app.json',
