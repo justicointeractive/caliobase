@@ -1,19 +1,31 @@
 import { CancelationError } from './CancelationError';
 
-export function promisePopup<T>(url: string) {
+export function promisePopup<T>(
+  url: string,
+  {
+    origin,
+  }: {
+    /** The only site that can answer. Leave it out to accept any. */
+    origin?: string;
+  } = {}
+) {
   return new Promise<T>((resolve, reject) => {
     const popupWindow = popupCenter(url, '', 700, 580);
 
     function disposeWindow() {
       popupWindow?.close();
       clearInterval(popupClosedInterval);
+      window.removeEventListener('message', onMessage);
     }
 
-    window.addEventListener('message', (message) => {
-      if (message.source !== popupWindow) {
+    function onMessage(message: MessageEvent) {
+      if (
+        message.source !== popupWindow ||
+        (origin != null && message.origin !== origin)
+      ) {
         return;
       }
-      const { type, data } = message.data;
+      const { type, data } = message.data ?? {};
       switch (type) {
         case 'resolve':
           resolve(data);
@@ -24,7 +36,9 @@ export function promisePopup<T>(url: string) {
           disposeWindow();
           break;
       }
-    });
+    }
+
+    window.addEventListener('message', onMessage);
 
     const popupClosedInterval = setInterval(() => {
       if (popupWindow?.closed) {

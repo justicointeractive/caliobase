@@ -8,9 +8,11 @@ import {
   Post,
   Request,
   UnauthorizedException,
+  UsePipes,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
   ApiProperty,
@@ -24,8 +26,10 @@ import {
   MinLength,
 } from 'class-validator';
 import { Role } from '../entity-module/roles';
-import { Public } from './decorators/public.decorator';
+import { accountRequestPipe } from '../lib/accountRequestPipe';
+import { ChecksOwnToken } from './decorators/public.decorator';
 import { RequireRoleOrHigher } from './decorators/role.decorator';
+import { assertNotMachine } from './decorators/route-access';
 import { CaliobaseRequestUser } from './jwt.strategy';
 import {
   extractMachineToken,
@@ -164,6 +168,7 @@ class ExchangeMachineOidcTokenResponseDto {
 }
 
 @Controller('machine-auth')
+@UsePipes(accountRequestPipe)
 @ApiTags('machine-auth')
 export class MachineAuthController {
   constructor(private readonly machineAuthService: MachineAuthService) {}
@@ -176,6 +181,7 @@ export class MachineAuthController {
     @Request() { user }: AuthenticatedRequest,
     @Body() body: CreateMachineTokenDto
   ) {
+    assertNotMachine(user);
     return this.machineAuthService.createMachineToken(user, {
       name: body.name,
       roles: body.roles,
@@ -201,7 +207,7 @@ export class MachineAuthController {
     return this.machineAuthService.revokeMachineToken(user, id);
   }
 
-  @Public()
+  @ChecksOwnToken()
   @Post('exchange')
   @ApiBearerAuth()
   @ApiCreatedResponse({ type: ExchangeMachineTokenResponseDto })
@@ -217,12 +223,14 @@ export class MachineAuthController {
     return this.machineAuthService.exchangeMachineToken(token);
   }
 
-  @Public()
+  @ChecksOwnToken()
   @Post('oidc/exchange')
   @ApiBearerAuth()
+  @ApiBody({ type: ExchangeMachineOidcTokenDto, required: false })
   @ApiCreatedResponse({ type: ExchangeMachineOidcTokenResponseDto })
   async exchangeOidcToken(
-    @Body() body: ExchangeMachineOidcTokenDto | undefined,
+    // not `| undefined`, or Nest can't see which class checks it
+    @Body() body: ExchangeMachineOidcTokenDto,
     @Headers('authorization') authorization: string | undefined
   ) {
     const token = body?.token ?? extractMachineToken({ authorization });

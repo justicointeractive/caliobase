@@ -32,6 +32,12 @@ export type CaliobaseEntityOptions<TEntity> = {
   controller?: {
     name: string;
     defaultFindParams?: FindManyParams<TEntity>;
+    /**
+     * Linked records that a request can ask for with `relations`, such as
+     * `['author', 'author.picture']`. Links that are `eager`, or are in
+     * `defaultFindParams.relations`, are allowed already. Any other is refused.
+     */
+    allowedRelations?: string[];
     /** @deprecated */
     defaultOrderBy?: string[];
     extend?: (
@@ -48,6 +54,10 @@ export type CaliobaseEntityOptions<TEntity> = {
     | EntitySubscriberInput<TEntity>
   >;
   providers?: Provider[];
+  /**
+   * Who can do what. A type with a `controller` needs this or an `@EntityAcl`,
+   * or the app won't start.
+   */
   accessPolicy?: PolicyStatements<TEntity>;
   organizationOwner?: false;
 };

@@ -9,6 +9,7 @@ import {
   PrimaryColumn,
   RelationId,
 } from 'typeorm';
+import { everyValue } from '../../lib/requireText';
 import { BaseEntity } from './base.entity';
 import { User } from './user.entity';
 
@@ -32,7 +33,7 @@ export class UserPasswordRepository {
       async setUserPassword(user: User, password: string) {
         const hashed = await hash(password, 10);
         await this.manager.connection.transaction(async (manager) => {
-          await manager.delete(UserPassword, { user });
+          await manager.delete(UserPassword, everyValue({ userId: user.id }));
           await manager.save(
             UserPassword,
             manager.create(UserPassword, { user, hash: hashed })
@@ -52,7 +53,7 @@ export class UserPasswordRepository {
         const fromDb =
           user &&
           (await this.findOne({
-            where: { userId: user.id },
+            where: everyValue({ userId: user.id }),
           }));
 
         const hash = fromDb?.hash;

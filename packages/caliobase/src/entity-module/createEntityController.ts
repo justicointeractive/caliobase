@@ -48,6 +48,7 @@ import { createAclController } from './createAclController';
 import { createManyToManyController } from './createManyToManyController';
 import { createOneToManyController } from './createOneToManyController';
 import { CaliobaseEntity, getRelationController } from './decorators';
+import { FollowsAccessRule } from './decorators/FollowsAccessRule.decorator';
 import { RenameClass } from './decorators/RenameClass.decorator';
 import { findRelationMetadataArgs } from './findRelationMetadataArgs';
 
@@ -130,6 +131,7 @@ export function createEntityController<
         public readonly service: InstanceType<typeof ControllerService>
       ) {}
 
+      @FollowsAccessRule(Entity, 'create')
       @Post(primaryUngeneratedColumnRoutePath)
       @ApiBody({
         type: ControllerService.CreateDto,
@@ -164,6 +166,7 @@ export function createEntityController<
         );
       }
 
+      @FollowsAccessRule(Entity, 'list')
       @Get()
       @ApiQuery({
         type: findManyOptions,
@@ -192,6 +195,7 @@ export function createEntityController<
         return new PaginationItemsResponse(items, total);
       }
 
+      @FollowsAccessRule(Entity, 'get')
       @Get(primaryColumnRoutePath)
       @ApiOkItemResponse(
         {
@@ -229,6 +233,7 @@ export function createEntityController<
       @Decorate(
         !hasPrimaryGeneratedColumn
           ? [
+              FollowsAccessRule(Entity, 'update'),
               Put(primaryColumnRoutePath),
               ApiBody({
                 type: ControllerService.UpdateDto,
@@ -269,6 +274,7 @@ export function createEntityController<
         );
       }
 
+      @FollowsAccessRule(Entity, 'update')
       @Patch(primaryColumnRoutePath)
       @ApiBody({
         type: ControllerService.UpdateDto,
@@ -301,6 +307,7 @@ export function createEntityController<
         );
       }
 
+      @FollowsAccessRule(Entity, 'delete')
       @Delete(primaryColumnRoutePath)
       @ApiParams(primaryColumnParams)
       @ApiOkPaginatedResponse({

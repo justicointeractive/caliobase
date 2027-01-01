@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -7,8 +8,9 @@ import { async as cryptoRandomString } from 'crypto-random-string';
 import { addDays } from 'date-fns';
 import { DataSource, MoreThanOrEqual } from 'typeorm';
 import { CaliobaseConfig } from '../config/config';
-import { Role, Roles } from '../entity-module/roles';
+import { AllRoles, Role, Roles } from '../entity-module/roles';
 import { assert } from '../lib/assert';
+import { everyValue, requireText } from '../lib/requireText';
 import { AbstractOrganizationProfile } from './entities/abstract-organization-profile.entity';
 import { MemberInvitationToken } from './entities/member-invitation-token.entity';
 import { Member } from './entities/member.entity';
@@ -38,9 +40,7 @@ export class OrganizationService {
 
   async findUserMemberships(userId: string) {
     return await this.memberRepo.find({
-      where: {
-        userId,
-      },
+      where: everyValue({ userId }),
       relations: ['organization'],
     });
   }
@@ -48,42 +48,36 @@ export class OrganizationService {
   async findOrganizationMembers(organizationId: string) {
     // TODO: should require role that allows User:list permission
     return await this.memberRepo.find({
-      where: {
-        organizationId,
-      },
+      where: everyValue({ organizationId }),
       relations: ['user'],
     });
   }
 
   async getMember(userId: string, organizationId: string) {
     return await this.memberRepo.findOneOrFail({
-      where: {
-        userId,
-        organizationId,
-      },
+      where: everyValue({ userId, organizationId }),
       relations: ['user', 'organization'],
     });
   }
 
   async getUserById(userId: string) {
     return await this.userRepo.findOneOrFail({
-      where: { id: userId },
+      where: everyValue({ id: userId }),
     });
   }
 
   async getOrganizationById(organizationId: string) {
     return await this.orgRepo.findOneOrFail({
-      where: { id: organizationId },
+      where: everyValue({ id: organizationId }),
     });
   }
 
   async createOrganization(
     userId: string,
-    { profile: createProfile, ...createRequest }: CreateOrganizationRequest
+    { profile: createProfile }: CreateOrganizationRequest
   ) {
-    const organization = await this.orgRepo.save(
-      this.orgRepo.create({ ...createRequest })
-    );
+    // only the profile, because that is all a request sets
+    const organization = await this.orgRepo.save(this.orgRepo.create());
 
     const profile =
       (createProfile &&
@@ -112,10 +106,7 @@ export class OrganizationService {
     }
   ) {
     let member = await this.memberRepo.findOne({
-      where: {
-        userId,
-        organizationId,
-      },
+      where: everyValue({ userId, organizationId }),
       relations: ['user', 'organization'],
     });
 
@@ -149,6 +140,8 @@ export class OrganizationService {
   }
 
   async createInvitation(invitedBy: Member, roles: Role[]) {
+    assertRoles(roles);
+
     const token = await cryptoRandomString({
       length: 128,
       type: 'url-safe',
@@ -178,15 +171,17 @@ export class OrganizationService {
   async updateMember(
     actingMember: Member,
     targetMember: Member,
-    update: { roles: Role[] }
+    { roles }: { roles: Role[] }
   ) {
+    assertRoles(roles);
+
     const allowedToGrantRoles = [
       ...new Set(
         actingMember.roles.flatMap((role) => Roles.fromMaxLevel(role))
       ),
     ];
 
-    if (update.roles.some((role) => !allowedToGrantRoles.includes(role))) {
+    if (roles.some((role) => !allowedToGrantRoles.includes(role))) {
       throw new UnauthorizedException('user is not allowed to grant this role');
     }
 
@@ -199,7 +194,8 @@ export class OrganizationService {
     targetMember = await this.memberRepo.save(
       this.memberRepo.create({
         ...targetMember,
-        ...update,
+        // only the roles, because that is all a request sets
+        roles,
       })
     );
 
@@ -229,8 +225,10 @@ export class OrganizationService {
   }
 
   async getInvitation(token: string) {
+    requireText(token, 'token');
+
     const invite = await this.memberInviteRepo.findOne({
-      where: { token, validUntil: MoreThanOrEqual(new Date()) },
+      where: everyValue({ token, validUntil: MoreThanOrEqual(new Date()) }),
       relations: ['organization'],
     });
 
@@ -243,19 +241,18 @@ export class OrganizationService {
     assert(invitation, NotFoundException);
 
     const { organization, roles } = await this.memberInviteRepo.findOneOrFail({
-      where: { token },
+      where: everyValue({ token }),
       relations: ['organization'],
     });
 
     const user = await this.userRepo.findOneOrFail({
-      where: { id: userId },
+      where: everyValue({ id: userId }),
     });
 
     await this.memberRepo.insert({ user, organization, roles });
 
-    const member = await this.memberRepo.findOneByOrFail({
-      user,
-      organization,
+    const member = await this.memberRepo.findOneOrFail({
+      where: everyValue({ userId: user.id, organizationId: organization.id }),
     });
 
     invitation.validUntil = new Date();
@@ -290,5 +287,16 @@ export class OrganizationService {
     }
 
     return this.administrativelyAddMember(organization, user, [role]);
+  }
+}
+
+function assertRoles(roles: unknown): asserts roles is Role[] {
+  if (
+    !Array.isArray(roles) ||
+    !roles.every((role) => AllRoles.includes(role))
+  ) {
+    throw new BadRequestException(
+      `roles must be a list of: ${AllRoles.join(', ')}`
+    );
   }
 }

@@ -21,12 +21,17 @@ import { getEntityDtos } from '../lib/getEntityDtos';
 import { ICaliobaseServiceType } from './ICaliobaseService';
 import { createEntityController } from './createEntityController';
 import { createEntityService } from './createEntityService';
+import { getRelationController } from './decorators';
 import { RenameClass } from './decorators/RenameClass.decorator';
+import { findRelationMetadataArgs } from './findRelationMetadataArgs';
+import { assertHasAccessRule } from './getPolicyFromStatements';
 
 export function createEntityModule<TEntity extends ObjectLiteral>(
   entityType: Type<TEntity>,
   validatorOptions: ValidationPipeOptions = defaultValidatorOptions
 ): ICaliobaseEntityModule<TEntity> {
+  assertHasAccessRule(...getExposedTypes(entityType));
+
   const FindManyParams = createFindManyQueryParamClass(entityType);
   const entityOptions = CaliobaseEntity.get(entityType);
 
@@ -111,6 +116,26 @@ export function createEntityModule<TEntity extends ObjectLiteral>(
   }
 
   return EntityModule;
+}
+
+/**
+ * The record types that requests can reach because of this one: the type
+ * itself, and those listed at its address by `@RelationController`.
+ */
+export function getExposedTypes(
+  entityType: Type<unknown>
+): { entityType: Type<unknown>; at?: string }[] {
+  if (!Reflect.getMetadata(PATH_METADATA, entityType)) {
+    return [];
+  }
+  const children = (getRelationController(entityType)?.properties ?? [])
+    .map((propertyName) => findRelationMetadataArgs(entityType, propertyName))
+    .filter(({ relationType }) => relationType === 'one-to-many')
+    .map(({ type, propertyName }) => ({
+      entityType: (type as () => Type<unknown>)(),
+      at: `listed by ${entityType.name}.${propertyName}`,
+    }));
+  return [{ entityType }, ...children];
 }
 
 export interface ICaliobaseEntityModule<TEntity> {

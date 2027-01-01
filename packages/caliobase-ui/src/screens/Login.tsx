@@ -11,7 +11,7 @@ import { useUserContext } from '../context/UserContext';
 import { CaliobaseOrganization, createInstanceFromFields } from '../lib';
 import { CancelationError } from '../lib/CancelationError';
 import { bearerToken } from '../lib/bearerToken';
-import { promisePopup } from '../lib/promisePopup';
+import { socialSignInPopup } from '../lib/socialSignInPopup';
 import { DescribeInvitation } from './AcceptInvitationView';
 
 export function LoginScreen() {
@@ -126,10 +126,7 @@ export function useLogin() {
           provider,
         });
 
-        const providerResponse = (await promisePopup(authUrl)) as {
-          id_token?: string;
-          access_token?: string;
-        };
+        const providerResponse = await socialSignInPopup(authUrl);
 
         const { id_token: providerIdToken, access_token: providerAccessToken } =
           providerResponse;
@@ -278,7 +275,7 @@ export function Login() {
           </div>
           <div>
             <button
-              className="rounded bg-gray-200 py-1 px-2 text-xs font-bold text-gray-600"
+              className="rounded bg-gray-200 px-2 py-1 text-xs font-bold text-gray-600"
               onClick={() => setSearchParams({})}
             >
               Decline
