@@ -2,6 +2,7 @@
 
 ## Documentation
 
+- [Start a new site](packages/caliobase-nx/README.md) — create a project with a Caliobase API and admin, and run it on your computer.
 - [Deploying Caliobase-backed sites](docs/deploying-caliobase-backed-sites.md) — app-repo infrastructure pattern for public sites backed by Caliobase, including shared ALB routing, shared Postgres, JWT keypairs, CloudFront behaviors, machine-token handling, and regression coverage.
 
 This project was generated using [Nx](https://nx.dev).
@@ -122,7 +123,8 @@ through SES v2: pass `{ SES: { sesClient, SendEmailCommand } }` from
 
 NestJS 10 pins exact versions of some packages that have published advisories,
 so Caliobase can't update them for a site. npm only applies `overrides` from
-the site's own root `package.json`. Add these, then run `npm install`:
+the site's own root `package.json`. The API generator adds these to a new site.
+For an existing site, add them yourself, then run `npm install`:
 
 ```json
 "overrides": {
@@ -134,6 +136,9 @@ the site's own root `package.json`. Add these, then run `npm install`:
   "@nestjs/swagger": {
     "js-yaml": "^4.3.3",
     "lodash": "^4.18.1"
+  },
+  "editorconfig": {
+    "minimatch": "^9.0.9"
   }
 }
 ```

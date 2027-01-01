@@ -1,6 +1,7 @@
-{
-  "/api": {
+[
+  {
+    "context": ["/api"],
     "target": "http://localhost:3324",
     "secure": false
   }
-}
+]

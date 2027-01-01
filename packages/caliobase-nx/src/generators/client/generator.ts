@@ -1,7 +1,6 @@
 import {
   formatFiles,
   generateFiles,
-  getWorkspaceLayout,
   names,
   offsetFromRoot,
   Tree,
@@ -9,36 +8,12 @@ import {
 import { libraryGenerator } from '@nx/js/src/generators/library/library';
 import * as path from 'path';
 import { modifyProjectConfiguration } from '../../lib/modifyProjectConfiguration';
+import { findProject, resolveProject } from '../../lib/resolveProject';
 import { ClientGeneratorSchema } from './schema';
 
 interface NormalizedSchema extends ClientGeneratorSchema {
   projectName: string;
   projectRoot: string;
-  projectDirectory: string;
-  parsedTags: string[];
-}
-
-function normalizeOptions(
-  tree: Tree,
-  options: ClientGeneratorSchema
-): NormalizedSchema {
-  const name = names(options.name).fileName;
-  const projectDirectory = options.directory
-    ? `${names(options.directory).fileName}/${name}`
-    : name;
-  const projectName = projectDirectory.replace(new RegExp('/', 'g'), '-');
-  const projectRoot = `${getWorkspaceLayout(tree).libsDir}/${projectDirectory}`;
-  const parsedTags = options.tags
-    ? options.tags.split(',').map((s) => s.trim())
-    : [];
-
-  return {
-    ...options,
-    projectName,
-    projectRoot,
-    projectDirectory,
-    parsedTags,
-  };
 }
 
 function addFiles(tree: Tree, options: NormalizedSchema) {
@@ -57,20 +32,35 @@ function addFiles(tree: Tree, options: NormalizedSchema) {
 }
 
 export default async function (tree: Tree, options: ClientGeneratorSchema) {
-  const normalizedOptions = normalizeOptions(tree, options);
-  const normalizedApiProjectName = `apps-${options.apiProjectName}`;
+  const normalizedOptions = {
+    ...options,
+    ...resolveProject(tree, options, 'libs'),
+  };
+  const normalizedApiProjectName = findProject(
+    tree,
+    options.apiProjectName,
+    'apps'
+  );
   await libraryGenerator(tree, {
     name: normalizedOptions.projectName,
     directory: normalizedOptions.projectRoot,
+    // Nx asks about these in a terminal when they aren't set.
+    bundler: 'tsc',
+    linter: 'eslint',
+    unitTestRunner: 'jest',
     skipFormat: true,
   });
+  // Nx's sample test imports a function that the generated client doesn't have.
+  tree.delete(
+    `${normalizedOptions.projectRoot}/src/lib/${normalizedOptions.projectName}.spec.ts`
+  );
   addFiles(tree, normalizedOptions);
   modifyProjectConfiguration(tree, normalizedOptions.projectName, (config) => {
     config.targets = {
       ...config.targets,
       'generate-sources': {
         executor: '@caliobase/caliobase-nx:swagger-client',
-        outputs: [`${normalizedOptions.projectRoot}/src`],
+        outputs: ['{projectRoot}/src'],
         options: {
           input: `./${normalizedOptions.projectRoot}/assets/openapi.json`,
           output: `./${normalizedOptions.projectRoot}/src/lib`,
@@ -94,7 +84,7 @@ export default async function (tree: Tree, options: ClientGeneratorSchema) {
         ...apiProjectConfig.targets,
         swagger: {
           executor: 'nx:run-commands',
-          outputs: [`${normalizedOptions.projectRoot}/assets`],
+          outputs: [`{workspaceRoot}/${normalizedOptions.projectRoot}/assets`],
           dependsOn: [
             {
               target: 'build',
@@ -102,6 +92,8 @@ export default async function (tree: Tree, options: ClientGeneratorSchema) {
             },
           ],
           options: {
+            // Lets a site without migrations yet write its first one.
+            env: { NODE_ENV: 'development' },
             command: `node ./dist/${apiProjectConfig.root}/main.js --write-swagger=./${normalizedOptions.projectRoot}/assets/openapi.json --exit-after-codegen`,
           },
         },

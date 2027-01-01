@@ -1,0 +1,32 @@
+import { DataSource } from 'typeorm';
+
+const lockName = 'caliobase-migrations';
+
+/** Makes copies of the API that start together run migrations one at a time. */
+export class PostgresMigrationLock {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async acquire() {
+    // Postgres ties the lock to one connection, so keep it until release.
+    const connection = this.dataSource.createQueryRunner();
+    try {
+      await connection.query('SELECT pg_advisory_lock(hashtext($1))', [
+        lockName,
+      ]);
+    } catch (error) {
+      await connection.release();
+      throw error;
+    }
+    return {
+      release: async () => {
+        try {
+          await connection.query('SELECT pg_advisory_unlock(hashtext($1))', [
+            lockName,
+          ]);
+        } finally {
+          await connection.release();
+        }
+      },
+    };
+  }
+}

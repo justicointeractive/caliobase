@@ -1,7 +1,9 @@
 import { CaliobaseModule } from '@caliobase/caliobase';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DataSource } from 'typeorm';
 import { AppModule } from './app/app.module';
+import { PostgresMigrationLock } from './lib/postgres-migration-lock';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule.forRootAsync(), {
@@ -13,7 +15,8 @@ async function bootstrap() {
 
   await CaliobaseModule.bootstrap(app, {
     migration: {
-      migrationsDir: './apps/<%= projectName %>/migrations',
+      migrationsDir: './<%= projectRoot %>/migrations',
+      lock: new PostgresMigrationLock(app.get(DataSource)),
     },
   });
 

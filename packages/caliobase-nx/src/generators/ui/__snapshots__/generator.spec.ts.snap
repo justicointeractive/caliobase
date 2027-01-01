@@ -1,5 +1,60 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
+exports[`ui generator connects the admin to the only API client: apps/cms/src/app/app.tsx 1`] = `
+"import {
+  CaliobaseUI,
+  CaliobaseUiConfigurationBuilder,
+  TextValueEditor,
+} from '@caliobase/caliobase-ui';
+import type { RouteObject } from 'react-router-dom';
+import { Api } from '@proj/client';
+
+const configuration = new CaliobaseUiConfigurationBuilder(Api, {
+  baseUrl: '',
+  frontEndBaseUrl: '',
+  preferredLoginMethod: 'password',
+})
+  // These match the profile entities in the API project.
+  .addProfileType('organizationProfile', {
+    fields: [
+      {
+        label: 'Name',
+        property: 'name',
+        defaultValue: () => '',
+        editor: TextValueEditor,
+      },
+    ],
+  })
+  .addProfileType('userProfile', {
+    fields: [
+      {
+        label: 'First Name',
+        property: 'firstName',
+        defaultValue: () => '',
+        editor: TextValueEditor,
+      },
+      {
+        label: 'Last Name',
+        property: 'lastName',
+        defaultValue: () => '',
+        editor: TextValueEditor,
+      },
+    ],
+  })
+  // Add your own content types here with .addEntity().
+  .build();
+
+// Add your own pages here.
+const routes: RouteObject[] = [];
+
+export function App() {
+  return <CaliobaseUI configuration={configuration} routes={routes} />;
+}
+
+export default App;
+"
+`;
+
 exports[`ui generator should run successfully: apps/ui/project.json 1`] = `
 "{
   "name": "apps-ui",
@@ -53,7 +108,7 @@ exports[`ui generator should run successfully: apps/ui/project.json 1`] = `
       "options": {
         "buildTarget": "apps-ui:build",
         "hmr": true,
-        "proxyConfig": "./apps/ui/proxy.conf.json"
+        "proxyConfig": "apps/ui/proxy.conf.json"
       },
       "configurations": {
         "development": {
@@ -119,6 +174,7 @@ exports[`ui generator should run successfully: package.json 1`] = `
     "@caliobase/caliobase-ui": "*",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "react-router-dom": "^7.18.3",
     "tslib": "^2.3.0"
   },
   "devDependencies": {
@@ -146,6 +202,7 @@ exports[`ui generator should run successfully: package.json 1`] = `
     "@types/react-dom": "18.3.0",
     "@typescript-eslint/eslint-plugin": "^7.16.0",
     "@typescript-eslint/parser": "^7.16.0",
+    "autoprefixer": "^10.4.13",
     "babel-jest": "^29.7.0",
     "cypress": "^14.2.1",
     "eslint": "~8.57.0",
@@ -157,8 +214,11 @@ exports[`ui generator should run successfully: package.json 1`] = `
     "eslint-plugin-react-hooks": "5.0.0",
     "jest": "^29.7.0",
     "jest-environment-jsdom": "^29.7.0",
+    "postcss": "^8.4.38",
+    "postcss-import": "^14.1.0",
     "prettier": "^2.6.2",
     "react-refresh": "^0.10.0",
+    "tailwindcss": "^3.4.3",
     "ts-jest": "^29.1.0",
     "ts-node": "10.9.1",
     "typescript": "~5.8.2"

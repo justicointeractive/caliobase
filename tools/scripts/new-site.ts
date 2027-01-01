@@ -1,0 +1,176 @@
+#!/usr/bin/env tsx
+/**
+ * Follows the "Start a new site" steps in packages/caliobase-nx/README.md with
+ * the packages built from this checkout, then uses the site it made.
+ */
+import { strict as assert } from 'node:assert';
+import { ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DataSource } from 'typeorm';
+import { startPackageRegistry } from './package-registry';
+
+const database = new URL(
+  process.env.NEW_SITE_PG_CONNECTION_STRING ??
+    'postgresql://test:test@localhost:5832/test'
+);
+const admin = 'http://localhost:4200';
+
+function run(
+  command: string,
+  args: string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv
+) {
+  console.log(`\n$ ${[command, ...args].join(' ')}`);
+  const child = spawn(command, args, { cwd, env, stdio: 'inherit' });
+  return new Promise<void>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('exit', (code) =>
+      code === 0
+        ? resolve()
+        : reject(new Error(`${command} ${args.join(' ')} exited with ${code}`))
+    );
+  });
+}
+
+/** The commands a person copies from the README. */
+function readmeCommands(contains: string): string {
+  const readme = readFileSync('packages/caliobase-nx/README.md', 'utf8');
+  const block = [...readme.matchAll(/```bash\n([^`]+)```/g)]
+    .map(([, commands]) => commands)
+    .find((commands) => commands.includes(contains));
+  assert(block, `The README has no commands with ${contains}`);
+  return block;
+}
+
+async function waitFor(url: string, servers: ChildProcess[]) {
+  const deadline = Date.now() + 120_000;
+  for (;;) {
+    const response = await fetch(url).catch(() => null);
+    if (response?.ok) {
+      return response;
+    }
+    assert(
+      servers.every(({ exitCode }) => exitCode === null),
+      `A server stopped before ${url} answered`
+    );
+    assert(Date.now() < deadline, `${url} did not answer within 2 minutes`);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+}
+
+async function post(path: string, body: unknown, token?: string) {
+  const response = await fetch(`${admin}/api/${path}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  assert(response.ok, `POST ${path}: ${response.status} ${text}`);
+  return JSON.parse(text);
+}
+
+async function checkSite() {
+  const page = await (await waitFor(`${admin}/`, [])).text();
+  const script = /src="([^"]*main[^"]*\.js)"/.exec(page)?.[1];
+  assert(script, 'The admin page does not load its script');
+  const source = await (await fetch(new URL(script, admin))).text();
+  assert.match(source, /CaliobaseUiConfigurationBuilder/);
+
+  const root = await (await fetch(`${admin}/api/root`)).json();
+  assert.equal(root.hasRootMember, false);
+  const login = { email: 'alice@example.com', password: 'correct-horse-1' };
+  await post('root', {
+    user: { ...login, profile: { firstName: 'Alice', lastName: 'Smith' } },
+    organization: { profile: { name: 'Example' } },
+  });
+  const { accessToken } = await post('auth/user/login', login);
+  const me = await (
+    await fetch(`${admin}/api/auth/me`, {
+      headers: { authorization: `Bearer ${accessToken}` },
+    })
+  ).json();
+  assert.equal(me.user.email, login.email);
+}
+
+async function main() {
+  const folder = mkdtempSync(join(tmpdir(), 'caliobase-new-site-'));
+  const site = join(folder, 'my-site');
+  const { url, server } = await startPackageRegistry(join(folder, 'packages'));
+  const name = `new_site_${process.pid}`;
+  const client = new DataSource({ type: 'postgres', url: database.href });
+  await client.initialize();
+  await client.query(`CREATE DATABASE ${name}`);
+
+  const siteDatabase = new URL(database);
+  siteDatabase.pathname = name;
+  const env: NodeJS.ProcessEnv = {
+    // Only what a person's shell has: npm and Nx pass settings to this script
+    // that would otherwise reach the new site.
+    ...Object.fromEntries(
+      Object.entries(process.env).filter(
+        ([key]) => !/^(npm_|NX_|NODE_ENV$|INIT_CWD$)/i.test(key)
+      )
+    ),
+    npm_config_registry: url,
+    npm_config_cache: join(folder, 'npm-cache'),
+    NX_DAEMON: 'false',
+    NX_NO_CLOUD: 'true',
+    CI: 'true',
+    PG_CONNECTION_STRING: siteDatabase.href,
+  };
+  const servers: ChildProcess[] = [];
+  try {
+    await run(
+      'bash',
+      ['-euo', 'pipefail', '-xc', readmeCommands('create-nx-workspace')],
+      folder,
+      env
+    );
+    await run('npx', ['nx', 'run', 'client:generate-sources'], site, env);
+    for (const project of [
+      'apps/api/tsconfig.app.json',
+      'apps/cms/tsconfig.app.json',
+    ]) {
+      await run('npx', ['tsc', '--noEmit', '-p', project], site, env);
+    }
+    await run('npx', ['nx', 'run-many', '-t', 'lint,test,build'], site, env);
+    execFileSync('git', ['check-ignore', '-q', 'apps/api/.env'], { cwd: site });
+
+    for (const project of ['api', 'cms']) {
+      servers.push(
+        // Its own process group, so that stopping it also stops its children.
+        spawn('npx', ['nx', 'serve', project], {
+          cwd: site,
+          env,
+          stdio: 'inherit',
+          detached: true,
+        })
+      );
+    }
+    await waitFor(`${admin}/api/root`, servers);
+    await checkSite();
+    console.log('\nThe new site works.');
+  } finally {
+    for (const { pid } of servers) {
+      try {
+        process.kill(-(pid as number), 'SIGKILL');
+      } catch {
+        /* already stopped */
+      }
+    }
+    server.close();
+    await client.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`);
+    await client.destroy();
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
