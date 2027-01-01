@@ -1,11 +1,11 @@
 {
   "name": "@caliobase/caliobase",
-  "version": "0.7.25",
+  "version": "0.8.0",
   "dependencies": {
     "@aws-sdk/client-s3": "^3.729.0",
     "@aws-sdk/s3-request-presigner": "^3.729.0",
     "@aws-sdk/types": "^3.272.0",
-    "@caliobase/typeorm-migrations": "0.0.53",
+    "@caliobase/typeorm-migrations": "0.0.55",
     "@faire/mjml-react": "^3.3.0",
     "@nestjs/common": "^10.4.22",
     "@nestjs/config": "^4.0.4",
