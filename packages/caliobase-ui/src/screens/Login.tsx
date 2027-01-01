@@ -89,7 +89,7 @@ export function useLogin() {
             headers: { ...bearerToken(userAccessToken) },
           })
         ).data.organization;
-        navigate('/');
+        void navigate('/');
       }
 
       let organizationId = organizationOrInvitation?.id;

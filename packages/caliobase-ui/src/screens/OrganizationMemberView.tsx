@@ -107,7 +107,7 @@ export function OrganizationMemberDetailView() {
   );
 
   const navigateToList = useCallback(() => {
-    navigate('./..');
+    void navigate('./..');
   }, [navigate]);
 
   const onSave = useCallback(

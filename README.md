@@ -111,6 +111,13 @@ Use `@caliobase/cli <path-to-content-client> command [args...]` for scriptable
 access to a downstream app's generated content client. The CLI can list generated
 methods, call methods with JSON arguments, log in, and exchange machine tokens.
 
+### Nodemailer
+
+A site passes its own mail transport to Caliobase, so it installs and updates
+Nodemailer itself. Use 10.1.4 or later. From version 7, Nodemailer sends
+through SES v2: pass `{ SES: { sesClient, SendEmailCommand } }` from
+`@aws-sdk/client-sesv2`, and allow the `ses:SendEmail` action.
+
 ### Security overrides for API sites
 
 NestJS 10 pins exact versions of some packages that have published advisories,
