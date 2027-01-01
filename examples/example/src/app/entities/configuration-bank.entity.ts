@@ -7,7 +7,10 @@ import { CaliobaseEntity, RequireWriteAccessLevel } from '@caliobase/caliobase';
 import { Bank } from './bank.entity';
 import { Configuration } from './configuration.entity';
 
-@CaliobaseEntity({ controller: { name: 'configuration-bank' } })
+@CaliobaseEntity({
+  controller: { name: 'configuration-bank' },
+  accessPolicy: [{ effect: 'allow', action: '*', users: { role: 'guest' } }],
+})
 export class ConfigurationBank {
   @PrimaryColumn()
   @IsUUID()

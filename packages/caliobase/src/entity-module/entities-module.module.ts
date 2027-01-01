@@ -2,9 +2,11 @@ import { Module, Type } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { nonNull } from 'circumspect';
 import { ValidatorOptions } from 'class-validator';
+import { uniqBy } from 'lodash';
 import { ObjectLiteral } from 'typeorm';
 import { defaultValidatorOptions } from '../defaultValidatorOptions';
-import { createEntityModule } from './createEntityModule';
+import { createEntityModule, getExposedTypes } from './createEntityModule';
+import { assertHasAccessRule } from './getPolicyFromStatements';
 
 export type CaliobaseEntitiesModuleOptions = {
   controllerEntities: Type<unknown>[];
@@ -24,22 +26,27 @@ export class CaliobaseEntitiesModule {
     validatorOptions,
     profileEntities,
   }: CaliobaseEntitiesModuleOptions) {
+    const recordTypes = [
+      ...controllerEntities,
+      profileEntities.OrganizationProfile,
+      profileEntities.UserProfile,
+    ].filter(nonNull);
+
+    // name every type that needs a rule at once, instead of one for each start
+    assertHasAccessRule(
+      ...uniqBy(recordTypes.flatMap(getExposedTypes), 'entityType')
+    );
+
     return {
       module: CaliobaseEntitiesModule,
       imports: [
         TypeOrmModule.forFeature([...otherEntities]),
-        ...[
-          ...controllerEntities,
-          profileEntities.OrganizationProfile,
-          profileEntities.UserProfile,
-        ]
-          .filter(nonNull)
-          .map((entity) =>
-            createEntityModule(entity as Type<ObjectLiteral>, {
-              ...defaultValidatorOptions,
-              ...validatorOptions,
-            })
-          ),
+        ...recordTypes.map((entity) =>
+          createEntityModule(entity as Type<ObjectLiteral>, {
+            ...defaultValidatorOptions,
+            ...validatorOptions,
+          })
+        ),
       ],
     };
   }

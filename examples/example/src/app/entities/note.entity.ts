@@ -9,7 +9,9 @@ import {
 
 import { Configuration } from './configuration.entity';
 
-@CaliobaseEntity()
+@CaliobaseEntity({
+  accessPolicy: [{ effect: 'allow', action: '*', users: { role: 'guest' } }],
+})
 export class Note {
   @PrimaryGeneratedPrefixedNanoIdColumn('note')
   @ApiProperty()

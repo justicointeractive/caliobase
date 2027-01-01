@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { format } from 'date-fns';
-import { DataSource } from 'typeorm';
+import { nanoid } from 'nanoid';
+import { DataSource, EntityNotFoundError } from 'typeorm';
 import { URL } from 'url';
+import { everyValue } from '../lib/requireText';
 import {
   storageError,
   validateOperationOptions,
@@ -45,6 +47,14 @@ export type ObjectCreateFromUrlRequest = {
 } & ObjectStorageOperationOptions &
   Omit<ObjectCreateRequest, 'contentLength' | 'contentType'>;
 
+/**
+ * Limits an operation to uploads of this organization. Pass it whenever the
+ * object's ID comes from a request.
+ */
+export type ObjectStorageUploadFilter = {
+  organization?: { id: string };
+};
+
 @Injectable()
 export class ObjectStorageService {
   objectRepo = this.dataSource.getRepository(ObjectStorageObject);
@@ -54,12 +64,18 @@ export class ObjectStorageService {
     private objectStorageProvider: AbstractObjectStorageProvider
   ) {}
 
+  /** A new address each time, so a file never replaces another. */
   getKeyForFile({
     organization,
     date = new Date(),
     fileName,
   }: Pick<ObjectCreateRequest, 'organization' | 'date' | 'fileName'>) {
-    return `${organization.id}/${format(date, 'yyyy/MM/dd')}/${fileName}`;
+    const safeFileName = fileName
+      .split(/[\\/]+/)
+      .filter((part) => part !== '' && part !== '.' && part !== '..')
+      .join('/');
+    const folder = format(date, 'yyyy/MM/dd');
+    return `${organization.id}/${folder}/${nanoid()}/${safeFileName}`;
   }
 
   async createObject(
@@ -101,13 +117,14 @@ export class ObjectStorageService {
   async completeUpload(
     objectId: string,
     completion: CompleteUploadRequest,
-    options: ObjectStorageOperationOptions = {}
+    {
+      organization,
+      ...options
+    }: ObjectStorageOperationOptions & ObjectStorageUploadFilter = {}
   ) {
     validateOperationOptions(options);
     options.signal?.throwIfAborted();
-    const object = await this.objectRepo.findOneOrFail({
-      where: { id: objectId },
-    });
+    const object = await this.findUpload(objectId, { organization });
 
     options.signal?.throwIfAborted();
     await this.objectStorageProvider.completeUpload(
@@ -131,19 +148,39 @@ export class ObjectStorageService {
   async refreshUploadUrls(
     objectId: string,
     request: RefreshSignedUrlsRequest,
-    options: ObjectStorageOperationOptions = {}
+    {
+      organization,
+      ...options
+    }: ObjectStorageOperationOptions & ObjectStorageUploadFilter = {}
   ): Promise<SignedUploadUrl[]> {
     validateOperationOptions(options);
     options.signal?.throwIfAborted();
-    const object = await this.objectRepo.findOneOrFail({
-      where: { id: objectId },
-    });
+    const object = await this.findUpload(objectId, { organization });
     options.signal?.throwIfAborted();
     return await this.objectStorageProvider.refreshSignedUrls(
       object,
       request,
       options
     );
+  }
+
+  private async findUpload(
+    objectId: string,
+    { organization }: ObjectStorageUploadFilter
+  ) {
+    return await this.objectRepo
+      .findOneOrFail({
+        where: everyValue({
+          id: objectId,
+          ...(organization && { organization: { id: organization.id } }),
+        }),
+      })
+      .catch((error) => {
+        if (error instanceof EntityNotFoundError) {
+          throw new NotFoundException('there is no such upload');
+        }
+        throw error;
+      });
   }
 
   async urlOrFileToFile(

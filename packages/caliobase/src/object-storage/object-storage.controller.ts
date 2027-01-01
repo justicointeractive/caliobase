@@ -5,6 +5,7 @@ import {
   Post,
   Request,
   UnauthorizedException,
+  UsePipes,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -14,8 +15,9 @@ import {
   ApiProperty,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsArray, IsNumber, IsString } from 'class-validator';
+import { IsArray, IsNumber, IsString, Min, MinLength } from 'class-validator';
 import { RequestUser } from '../entity-module/RequestUser';
+import { accountRequestPipe } from '../lib/accountRequestPipe';
 import { assert } from '../lib/assert';
 import {
   CompleteUploadRequest,
@@ -27,6 +29,7 @@ import { ObjectStorageService } from './object-storage.service';
 
 export class ObjectStorageCreateRequest {
   @IsString()
+  @MinLength(1)
   @ApiProperty()
   fileName!: string;
 
@@ -35,6 +38,7 @@ export class ObjectStorageCreateRequest {
   contentType!: string;
 
   @IsNumber()
+  @Min(0)
   @ApiProperty()
   contentLength!: number;
 }
@@ -61,6 +65,7 @@ export class RefreshUploadUrlsRequest {
 @ApiTags('object-storage')
 @Controller('object-storage')
 @ApiBearerAuth()
+@UsePipes(accountRequestPipe)
 export class ObjectStorageController {
   constructor(private objectStorageService: ObjectStorageService) {}
 
@@ -77,8 +82,11 @@ export class ObjectStorageController {
     assert(member, UnauthorizedException);
     const { user, organization } = member;
 
+    const { fileName, contentType, contentLength } = file;
     const object = await this.objectStorageService.createObject({
-      ...file,
+      fileName,
+      contentType,
+      contentLength,
       organization,
       uploadedBy: user,
     });
@@ -99,9 +107,11 @@ export class ObjectStorageController {
     const member = request.user?.member;
     assert(member, UnauthorizedException);
 
-    const object = await this.objectStorageService.completeUpload(objectId, {
-      ...completeUploadRequest,
-    });
+    const object = await this.objectStorageService.completeUpload(
+      objectId,
+      { ...completeUploadRequest },
+      { organization: member.organization }
+    );
 
     return object;
   }
@@ -121,7 +131,8 @@ export class ObjectStorageController {
 
     const urls = await this.objectStorageService.refreshUploadUrls(
       objectId,
-      refreshRequest
+      refreshRequest,
+      { organization: member.organization }
     );
 
     return urls;

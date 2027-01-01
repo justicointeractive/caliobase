@@ -60,7 +60,7 @@ export class AuthRateLimitService {
     identity: string
   ): Promise<void> {
     const rule = this.getRule(operation);
-    if (!rule || !identity) {
+    if (!rule) {
       return;
     }
 

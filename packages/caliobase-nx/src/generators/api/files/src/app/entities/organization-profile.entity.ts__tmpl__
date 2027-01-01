@@ -6,6 +6,10 @@ import { Column } from 'typeorm';
 
 @CaliobaseEntity({
   controller: { name: 'organization_profile' },
+  accessPolicy: [
+    { effect: 'allow', action: ['get'] },
+    { effect: 'allow', action: '*', users: { role: 'owner' } },
+  ],
 })
 export class OrganizationProfile extends AbstractOrganizationProfile {
   @Column()

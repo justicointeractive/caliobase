@@ -12,6 +12,7 @@ import {
   RelationId,
 } from 'typeorm';
 import { assert } from '../../lib/assert';
+import { everyValue } from '../../lib/requireText';
 import { BaseEntity } from './base.entity';
 import { User } from './user.entity';
 
@@ -39,7 +40,7 @@ export class UserOtpRepository {
         const otp = await cryptoRandomString({ length: 6, type: 'numeric' });
         const otpHash = await hash(otp, 10);
         await this.manager.connection.transaction(async (manager) => {
-          await manager.delete(UserOtp, { user });
+          await manager.delete(UserOtp, everyValue({ userId: user.id }));
           await manager.save(
             UserOtp,
             manager.create(UserOtp, {
@@ -66,7 +67,7 @@ export class UserOtpRepository {
         assert(user, Error, 'user is null');
 
         if (consumeOtp) {
-          await this.manager.delete(UserOtp, { user });
+          await this.manager.delete(UserOtp, everyValue({ userId: user.id }));
         }
       },
 
@@ -74,10 +75,10 @@ export class UserOtpRepository {
         const fromDb =
           user &&
           (await this.findOne({
-            where: {
+            where: everyValue({
               userId: user.id,
               expiresAt: MoreThanOrEqual(new Date()),
-            },
+            }),
           }));
 
         const hash = fromDb?.hash;
