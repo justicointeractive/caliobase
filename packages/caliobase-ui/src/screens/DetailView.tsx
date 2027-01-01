@@ -5,13 +5,12 @@ import { get } from 'lodash';
 import { useCallback, useRef, useState } from 'react';
 import { useHref, useNavigate, useParams } from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
-import { ConfirmButton } from '../components/ConfirmButton';
 import { useContentType } from '../hooks/useContentType';
 import { assert } from '../lib/assert';
 import { getEntityTag, getResponseStatus } from '../lib/errorResponse';
 import { focusRing } from '../lib/focusRing';
 import { isSameValue } from '../lib/isSameValue';
-import { RecordConflictError } from '../lib/saveProblem';
+import { RecordRefusedError } from '../lib/recordProblem';
 import { FocusView } from '../patterns/FocusView';
 import { RecordEditor } from '../patterns/RecordEditor';
 import { FullHeightLoader } from './FullScreenLoader';
@@ -61,6 +60,7 @@ function RecordView({
     fields,
     createInstance,
     saveRecord,
+    removeRecord,
     label: { singular, plural },
     accessories,
     frontEndUrl,
@@ -111,35 +111,56 @@ function RecordView({
     try {
       const updated = await saveRecord(item, entityTagRef.current);
       if (updated.item == null) {
-        throw new RecordConflictError('deleted');
+        // It either doesn't exist any more or isn't this person's to change.
+        await readStoredRecord(item.id);
+        throw new RecordRefusedError('not-allowed');
       }
       entityTagRef.current = updated.entityTag;
     } catch (error) {
       if (getResponseStatus(error) !== 412) {
         throw error;
       }
-      entityTagRef.current = await acceptEarlierSave(item.id, item);
+      const stored = await readStoredRecord(item.id);
+      // An earlier save may have arrived although its reply was lost.
+      const isSaved = fields.every(({ property }) =>
+        isSameValue(get(stored.item, property), get(item, property))
+      );
+      if (!isSaved) {
+        throw createRefusal(stored.entityTag);
+      }
+      entityTagRef.current = stored.entityTag;
     }
   };
 
-  /**
-   * After a refused save, checks whether the stored record already holds these
-   * values. That happens when an earlier save arrived but its reply was lost.
-   */
-  const acceptEarlierSave = async (id: string, item: object) => {
-    const response = await contentTypeApi.findOne(id);
-    const stored = response.data.item;
-    if (stored == null) {
-      throw new RecordConflictError('deleted');
+  const remove = async (id: string) => {
+    try {
+      if (!(await removeRecord(id, entityTagRef.current))) {
+        await readStoredRecord(id);
+        throw new RecordRefusedError('not-allowed');
+      }
+    } catch (error) {
+      if (getResponseStatus(error) !== 412) {
+        throw error;
+      }
+      const stored = await readStoredRecord(id);
+      throw createRefusal(stored.entityTag);
     }
-    const isStored = fields.every(({ property }) =>
-      isSameValue(get(stored, property), get(item, property))
-    );
-    if (!isStored) {
-      throw new RecordConflictError('changed');
-    }
-    return getEntityTag(response);
   };
+
+  const readStoredRecord = async (id: string) => {
+    const response = await contentTypeApi.findOne(id);
+    const { item } = response.data;
+    if (item == null) {
+      throw new RecordRefusedError('deleted');
+    }
+    return { item, entityTag: getEntityTag(response) };
+  };
+
+  /** A refusal without a newer version means the person lacks permission. */
+  const createRefusal = (storedTag: string | undefined) =>
+    new RecordRefusedError(
+      storedTag === entityTagRef.current ? 'not-allowed' : 'changed'
+    );
 
   const openCreatedItem = () => {
     if (createdIdRef.current != null) {
@@ -196,27 +217,15 @@ function RecordView({
       recordName={singular}
       preTitle="Content Management"
       title={plural}
-      accessories={({ item }) => accessories?.({ item })}
+      accessories={(item) => accessories?.({ item })}
       onGoBack={navigateToList}
       onSave={save}
       onSaved={openCreatedItem}
       onShowLatest={loadAgain}
       latestUrl={latestUrl}
-      buttonsBeforeSave={({ item: { id }, discardChanges }) => [
-        id == null ? null : (
-          <ConfirmButton
-            className="border-red-700 bg-transparent text-red-700"
-            onConfirmedClick={async () => {
-              await contentTypeApi.remove(id);
-              discardChanges();
-              navigateToList();
-            }}
-          >
-            Delete
-          </ConfirmButton>
-        ),
-      ]}
-      buttonsAfterSave={({ item }) => [
+      onDelete={itemId == null ? undefined : () => remove(itemId)}
+      onDeleted={navigateToList}
+      buttonsAfterSave={(item) => [
         getFrontEndUrl ? (
           <a
             className={clsx(item.id ? '' : 'opacity-25')}

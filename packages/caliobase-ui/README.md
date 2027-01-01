@@ -26,6 +26,9 @@ The edit screens need no configuration for any of this.
   an expired sign-in, missing permission and a server error each get their own
   message. A person whose sign-in expired can sign in again without leaving the
   page.
+- **A failed delete** says why and stays on the page. Besides the reasons above,
+  it tells when other records still use the record, when someone changed it
+  after it was opened, and when it was already deleted.
 - **Leaving with unsaved changes** asks first. That covers links, the back
   button, closing the tab and signing out.
 - **Two people editing:** the second person's save is refused with a message, and
@@ -44,6 +47,15 @@ import { useUnsavedChanges } from '@caliobase/caliobase-ui';
 
 useUnsavedChanges(() => draft !== savedDraft);
 ```
+
+## Buttons that run something
+
+`PendingButton` shows whether its action is running and whether it worked, as an
+icon on the button's corner. Its label stays readable and its name never changes,
+so say why something failed elsewhere on the page.
+
+`ConfirmButton` asks before it deletes. Its dialog stays open until
+`onConfirmedClick` has finished, and `onFailed` receives the error if it fails.
 
 ## Fields for yes or no, a time and a file
 

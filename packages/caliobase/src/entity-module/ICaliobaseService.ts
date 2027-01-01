@@ -7,7 +7,7 @@ import { IfMatch } from './entityVersion';
 export interface ICaliobaseServiceOptions {
   organization: { id: string } | null;
   user: CaliobaseRequestUser;
-  /** Refuse an update unless the stored record is at one of these versions. */
+  /** Refuse a save or delete unless the stored record is at one of these versions. */
   ifMatch?: IfMatch;
 }
 

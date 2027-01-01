@@ -1,4 +1,5 @@
-import { EditScreen, expect, signIn, test } from './admin';
+import { EditScreen, expect, test } from './admin';
+import { signIn } from './session';
 
 test('refuses the second of two saves and keeps what was typed', async ({
   api,
@@ -34,9 +35,8 @@ test('refuses the second of two saves and keeps what was typed', async ({
   });
 
   // Saving again without looking is refused again.
-  await expect(bob.saveButton).not.toHaveAttribute('aria-disabled', 'true');
   await bob.saveButton.click();
-  await expect(bob.saveButton).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(bob.saveButton).toHaveAttribute('aria-busy', 'false');
   expect((await api.read(id))?.name).toBe('Sunday service');
 
   const newTab = bob.page.context().waitForEvent('page');

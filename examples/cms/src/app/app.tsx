@@ -10,6 +10,7 @@ import {
   ImageTableCell,
   ImageValueEditor,
   loadImage,
+  RelationalDetailEditor,
   TextValueEditor,
   TimeTableCell,
   TimeValueEditor,
@@ -18,7 +19,7 @@ import {
 import { Api, Image } from '@caliobase/examples-client';
 import type { OutputData } from '@editorjs/editorjs';
 import { faObjectGroup } from '@fortawesome/free-regular-svg-icons';
-import { faTents } from '@fortawesome/free-solid-svg-icons';
+import { faTag, faTents } from '@fortawesome/free-solid-svg-icons';
 import { ComponentProps } from 'react';
 import { RouteObject } from 'react-router-dom';
 import { TestDialog } from './test-dialog';
@@ -160,8 +161,28 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
         tableCell: null,
         editorOptions: { placeholder: 'Add Content' },
       },
+      {
+        label: 'Topic',
+        property: 'topic',
+        defaultValue: () => null,
+        editor: RelationalDetailEditor,
+        editorOptions: { relationship: 'topic', titleField: 'name' },
+        tableCell: null,
+      },
     ],
     menuItemIcon: faObjectGroup,
+  })
+  .addEntity('topic', {
+    label: { singular: 'Topic', plural: 'Topics' },
+    fields: [
+      {
+        label: 'Name',
+        property: 'name',
+        defaultValue: () => '',
+        editor: TitleTextValueEditor,
+      },
+    ],
+    menuItemIcon: faTag,
   })
   .build();
 

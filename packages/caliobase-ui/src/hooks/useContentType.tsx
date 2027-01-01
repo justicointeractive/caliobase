@@ -37,7 +37,7 @@ export function useContentType(contentTypeName: string) {
         const response = await contentTypeApi.update(
           id,
           itemFields,
-          ifMatch == null ? undefined : { headers: { 'If-Match': ifMatch } }
+          getIfMatchOptions(ifMatch)
         );
         return {
           item: response.data.items.find(nonNull),
@@ -48,6 +48,19 @@ export function useContentType(contentTypeName: string) {
       return { item: response.data.item, entityTag: getEntityTag(response) };
     },
     [contentTypeApi, fields]
+  );
+
+  /** Returns false when the API found nothing that this person can delete. */
+  const removeRecord = useCallback(
+    async (id: string, ifMatch?: string) => {
+      const response = await contentTypeApi.remove(
+        id,
+        getIfMatchOptions(ifMatch)
+      );
+      // A site's own controller may answer without the deleted records.
+      return response.data?.items?.length !== 0;
+    },
+    [contentTypeApi]
   );
 
   const save = useCallback(
@@ -61,5 +74,10 @@ export function useContentType(contentTypeName: string) {
     createInstance,
     save,
     saveRecord,
+    removeRecord,
   };
+}
+
+function getIfMatchOptions(ifMatch: string | undefined) {
+  return ifMatch == null ? undefined : { headers: { 'If-Match': ifMatch } };
 }

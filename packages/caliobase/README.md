@@ -93,8 +93,8 @@ wrappers.
 
 ## Two people editing the same record
 
-By default the last save wins. To refuse a save made from an older copy, add
-TypeORM's `@VersionColumn()` to the entity:
+By default the last save wins. To refuse a save or delete made from an older
+copy, add TypeORM's `@VersionColumn()` to the entity:
 
 ```ts
 import { VersionColumn } from 'typeorm';
@@ -126,9 +126,9 @@ If-Match: "3.Zk1q0aXv9LwB2c-d"
 | Two requests for the same version arrive at the same moment | One is saved and the other gets `412`                      |
 
 - The Caliobase admin sends `If-Match` by itself.
-- `PATCH` and `PUT` check `If-Match`. `DELETE` doesn't.
-- A controller that replaces `update` or `upsert` and calls the service itself
-  has to pass `ifMatch: getIfMatch(request)` along with `user` and
+- `PATCH`, `PUT` and `DELETE` check `If-Match`.
+- A controller that replaces `update`, `upsert` or `remove` and calls the
+  service itself has to pass `ifMatch: getIfMatch(request)` along with `user` and
   `organization`.
 - Don't put a validation decorator on the version column. Clients shouldn't set
   it.
@@ -140,6 +140,12 @@ If-Match: "3.Zk1q0aXv9LwB2c-d"
 - PostgreSQL and MySQL decide simultaneous saves correctly. TypeORM shares one
   connection for SQLite and can't run two transactions at once, so use SQLite
   for development only.
+
+## Deleting a record that others use
+
+When another record links to it through a foreign key that blocks the delete,
+the API answers `409 Conflict` and changes nothing. TypeORM's `onDelete` option
+on the relation decides whether the delete is blocked.
 
 ## Cancellable server-side object storage
 

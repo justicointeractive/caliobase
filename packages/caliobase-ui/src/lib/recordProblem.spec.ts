@@ -2,8 +2,8 @@ import { defaultFieldValues } from './commonFields';
 import {
   describeSaveProblem,
   FieldSaveError,
-  RecordConflictError,
-} from './saveProblem';
+  RecordRefusedError,
+} from './recordProblem';
 import { ContentField } from './types';
 
 const field = (property: string, label: string): ContentField => ({
@@ -126,12 +126,19 @@ describe('describeSaveProblem', () => {
   });
 
   it('offers the latest version only while there is one', () => {
-    const changed = new RecordConflictError('changed');
-    const deleted = new RecordConflictError('deleted');
+    const changed = new RecordRefusedError('changed');
+    const deleted = new RecordRefusedError('deleted');
     expect(describeSaveProblem(changed, context).action).toBe('show-latest');
     expect(describeSaveProblem(deleted, context).action).toBeUndefined();
     expect(describeSaveProblem(deleted, context).message).toContain(
       'This staff member was deleted'
+    );
+  });
+
+  it('says so when the person may not change the record', () => {
+    const notAllowed = new RecordRefusedError('not-allowed');
+    expect(describeSaveProblem(notAllowed, context).message).toContain(
+      'isn’t allowed'
     );
   });
 

@@ -1,7 +1,6 @@
-import { createPrivateKey } from 'crypto';
-import { SignJWT } from 'jose';
-import { expect, pdf, test, token } from './admin';
+import { expect, pdf, test } from './admin';
 import { secretary } from './people';
+import { createExpiredToken, expireSession } from './session';
 
 const exampleRequests = '**/api/example/**';
 
@@ -64,10 +63,6 @@ test('keeps everything when the connection is lost', async ({
   });
 
   await context.setOffline(false);
-  await expect(editScreen.saveButton).not.toHaveAttribute(
-    'aria-disabled',
-    'true'
-  );
   await editScreen.saveButton.click();
 
   await expect(editScreen.saved).toBeVisible();
@@ -96,10 +91,6 @@ test('finishes a save that arrived although its reply was lost', async ({
   await editScreen.saveButton.click();
   await expect(editScreen.problem).toContainText('may not have been saved');
 
-  await expect(editScreen.saveButton).not.toHaveAttribute(
-    'aria-disabled',
-    'true'
-  );
   await editScreen.saveButton.click();
   await expect(editScreen.saved).toBeVisible();
 
@@ -117,16 +108,7 @@ test('signs in again without losing the page', async ({
   await editScreen.open(id);
   await editScreen.name.fill('Harvest lunch');
 
-  const expiredToken = await createExpiredToken();
-  await editScreen.page.route(exampleRequests, async (route) => {
-    const headers = route.request().headers();
-    const isOldSession = headers['authorization'] === `Bearer ${token()}`;
-    await route.continue({
-      headers: isOldSession
-        ? { ...headers, authorization: `Bearer ${expiredToken}` }
-        : headers,
-    });
-  });
+  await expireSession(editScreen.page);
   await editScreen.saveButton.click();
   await expect(editScreen.problem).toContainText('You’ve been signed out.');
 
@@ -146,9 +128,6 @@ test('signs in again without losing the page', async ({
   });
 
   await dialog.getByLabel('Password').fill(secretary.password);
-  await expect(
-    dialog.getByRole('button', { name: 'Sign in', exact: true })
-  ).not.toHaveAttribute('aria-disabled', 'true');
   await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
 
   await expect(editScreen.problem).toContainText('You’re signed in again');
@@ -218,22 +197,7 @@ test('tries a failed upload again', async ({ api, editScreen }) => {
   );
   await expect(editScreen.handout).toContainText('Menu.pdf');
 
-  await expect(editScreen.saveButton).not.toHaveAttribute(
-    'aria-disabled',
-    'true'
-  );
   await editScreen.saveButton.click();
   await expect(editScreen.saved).toBeVisible();
   expect((await api.read(id))?.handout?.key).toMatch(/Menu\.pdf$/);
 });
-
-/** Signs a token the way the API does, but one that ended an hour ago. */
-async function createExpiredToken() {
-  const [, payload] = token().split('.');
-  const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
-  const key = Buffer.from(process.env['JWT_PRIVATE_KEY'] ?? '', 'base64');
-  return await new SignJWT({ ...claims })
-    .setProtectedHeader({ alg: 'RS256' })
-    .setExpirationTime(Math.floor(Date.now() / 1000) - 3600)
-    .sign(createPrivateKey(key));
-}

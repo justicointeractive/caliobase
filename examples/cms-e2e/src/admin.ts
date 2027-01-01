@@ -1,7 +1,10 @@
 import { Locator, Page, test as base } from '@playwright/test';
+import { send } from './api';
+import { signIn, token } from './session';
 
 type ExampleValues = {
   name: string;
+  topic?: { id: string };
   isPublished?: boolean;
   startTime?: string | null;
 };
@@ -15,6 +18,8 @@ type StoredExample = ExampleValues & {
 
 /** Reads and changes records the way another person or program would. */
 export class ExampleApi {
+  private readonly createdIds: string[] = [];
+
   constructor(private readonly token: string) {}
 
   async create(values: ExampleValues) {
@@ -22,6 +27,7 @@ export class ExampleApi {
       blocks: { blocks: [] },
       ...values,
     });
+    this.createdIds.push(item.id);
     return item;
   }
 
@@ -41,20 +47,15 @@ export class ExampleApi {
     await this.send('DELETE', `/${id}`);
   }
 
-  private async send<T>(method: string, path: string, body?: object) {
-    const response = await fetch(`http://localhost:5201/api/example${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${this.token}`,
-        'content-type': 'application/json',
-      },
-      body: body && JSON.stringify(body),
-    });
-    if (!response.ok) {
-      throw new Error(`${method} ${path}: ${await response.text()}`);
+  /** Keeps the list on one page for the tests that look for a record there. */
+  async removeCreated() {
+    for (const id of this.createdIds) {
+      await this.remove(id);
     }
-    const result: T = await response.json();
-    return result;
+  }
+
+  private async send<T>(method: string, path: string, body?: object) {
+    return await send<T>(method, `example${path}`, this.token, body);
   }
 }
 
@@ -69,6 +70,8 @@ export class EditScreen {
   readonly saved: Locator;
   readonly problem: Locator;
   readonly leaveDialog: Locator;
+  readonly deleteButton: Locator;
+  readonly deleteDialog: Locator;
 
   constructor(readonly page: Page) {
     this.name = page.getByLabel('Name', { exact: true });
@@ -81,6 +84,10 @@ export class EditScreen {
     this.problem = page.getByRole('alert');
     this.leaveDialog = page.getByRole('dialog', {
       name: 'Leave without saving?',
+    });
+    this.deleteButton = page.getByRole('button', { name: 'Delete' });
+    this.deleteDialog = page.getByRole('dialog', {
+      name: 'Are you sure you want to do this?',
     });
   }
 
@@ -97,6 +104,17 @@ export class EditScreen {
     await this.content.first().waitFor();
   }
 
+  async openTopic(id: string) {
+    await this.page.goto(`/content-editor/topic/${id}`);
+    await this.name.waitFor();
+  }
+
+  /** Presses Delete, then confirms. */
+  async delete() {
+    await this.deleteButton.click();
+    await this.deleteDialog.getByRole('button', { name: 'Delete' }).click();
+  }
+
   async openMenu() {
     const menuButton = this.page.getByRole('button', { name: 'Open menu' });
     if (await menuButton.isVisible()) {
@@ -105,24 +123,12 @@ export class EditScreen {
   }
 }
 
-export const token = () => {
-  const value = process.env['E2E_TOKEN'];
-  if (!value) {
-    throw new Error('the global setup did not sign in');
-  }
-  return value;
-};
-
-export async function signIn(page: Page) {
-  await page.addInitScript((jwt) => {
-    localStorage.setItem('jwt', jwt);
-  }, token());
-}
-
 export const test = base.extend<{ api: ExampleApi; editScreen: EditScreen }>({
   // eslint-disable-next-line no-empty-pattern
   api: async ({}, use) => {
-    await use(new ExampleApi(token()));
+    const api = new ExampleApi(token());
+    await use(api);
+    await api.removeCreated();
   },
   editScreen: async ({ page }, use) => {
     await signIn(page);

@@ -1,3 +1,4 @@
+import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import {
   faCheckCircle,
   faCircleNotch,
@@ -5,12 +6,12 @@ import {
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import clsx from 'clsx';
 import {
   HTMLInputTypeAttribute,
   MouseEvent,
   ReactNode,
   useCallback,
+  useRef,
   useState,
 } from 'react';
 import { CancelationError } from '../lib/CancelationError';
@@ -18,6 +19,31 @@ import { clsxo } from '../lib/clsxo';
 
 export type ResultStatus = 'success' | 'fail' | 'cancel';
 
+const results: Record<
+  ResultStatus,
+  { icon: IconDefinition; button: string; badge: string }
+> = {
+  success: {
+    icon: faCheckCircle,
+    button: 'border-green-700 bg-green-700 text-white',
+    badge: 'text-green-700',
+  },
+  fail: {
+    icon: faExclamationCircle,
+    button: 'border-red-600 bg-red-600 text-white',
+    badge: 'text-red-600',
+  },
+  cancel: {
+    icon: faXmark,
+    button: 'border-gray-600 bg-gray-600 text-white',
+    badge: 'text-gray-600',
+  },
+};
+
+/**
+ * A button that shows whether its action is running and how it ended. Its label
+ * stays readable throughout: the icon sits on the button's corner.
+ */
 export const PendingButton = (props: {
   type?: HTMLInputTypeAttribute;
   children?: ReactNode;
@@ -29,20 +55,27 @@ export const PendingButton = (props: {
   const [isPending, setIsPending] = useState(false);
 
   const [result, setResult] = useState<ResultStatus | null>(null);
+  const resultTimeoutRef = useRef(0);
 
   const setTemporaryStatus = useCallback((status: ResultStatus) => {
     setResult(status);
-    setTimeout(() => {
+    resultTimeoutRef.current = window.setTimeout(() => {
       setResult(null);
     }, 750);
   }, []);
 
+  // After a failure the person can try again at once. After a success, a second
+  // click is more likely to be part of a double click.
+  const isBusy = isPending || result === 'success';
+
   const handlePendingClick = useCallback(
     async (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
-      if (isPending || result != null) {
+      if (isBusy) {
         return;
       }
+      window.clearTimeout(resultTimeoutRef.current);
+      setResult(null);
       try {
         setIsPending(true);
         await props.onClick(e);
@@ -55,7 +88,7 @@ export const PendingButton = (props: {
         setIsPending(false);
       }
     },
-    [isPending, props, result, setTemporaryStatus]
+    [isBusy, props, setTemporaryStatus]
   );
 
   return (
@@ -63,38 +96,46 @@ export const PendingButton = (props: {
       className={clsxo(
         'relative',
         props.className,
-        result === 'success' && 'border-green-600 bg-green-600 text-white',
-        result === 'fail' && 'border-red-600 bg-red-600 text-white',
-        result === 'cancel' && 'border-gray-600 bg-gray-600 text-white'
+        result && results[result].button
       )}
       onClick={handlePendingClick}
       disabled={props.disabled}
       // A disabled button would lose the keyboard focus.
-      aria-disabled={isPending || result != null}
+      aria-disabled={isBusy}
+      aria-busy={isPending}
     >
-      <div className={clsx(isPending || result ? 'opacity-10' : 'opacity-100')}>
-        {props.children}
-      </div>
-      {isPending && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <FontAwesomeIcon icon={faCircleNotch} spin size="lg" />
-        </div>
-      )}
-      {result === 'success' && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <FontAwesomeIcon icon={faCheckCircle} size="lg" />
-        </div>
-      )}
-      {result === 'fail' && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <FontAwesomeIcon icon={faExclamationCircle} size="lg" />
-        </div>
-      )}
-      {result === 'cancel' && (
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <FontAwesomeIcon icon={faXmark} size="lg" />
-        </div>
+      {props.children}
+      {isPending ? (
+        <Badge icon={faCircleNotch} spin className="text-indigo-700" />
+      ) : (
+        result && (
+          <Badge
+            icon={results[result].icon}
+            className={results[result].badge}
+          />
+        )
       )}
     </button>
   );
 };
+
+function Badge(props: {
+  icon: IconDefinition;
+  className: string;
+  spin?: boolean;
+}) {
+  return (
+    <span
+      className={clsxo(
+        'absolute -right-2 -top-2 grid h-5 w-5 place-items-center rounded-full bg-white shadow',
+        props.className
+      )}
+    >
+      <FontAwesomeIcon
+        icon={props.icon}
+        spin={props.spin}
+        className="h-4 w-4"
+      />
+    </span>
+  );
+}

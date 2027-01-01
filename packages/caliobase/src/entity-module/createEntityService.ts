@@ -16,7 +16,7 @@ import {
 } from './ICaliobaseService';
 import { AccessPolicies } from './decorators/AccessPolicies.decorator';
 import { entityServiceQueryBuilder } from './entityServiceQueryBuilder';
-import { claimVersions, saveVersioned } from './entityVersion';
+import { claimVersions, deleteIfMatch, saveVersioned } from './entityVersion';
 import { getPolicyFromStatements } from './getPolicyFromStatements';
 import { EntityActions, Roles } from './roles';
 
@@ -208,11 +208,11 @@ export function createEntityService<
 
     async remove(
       where: FindOptionsWhere<TEntity>,
-      { organization, user }: ICaliobaseServiceOptions
+      { organization, user, ifMatch }: ICaliobaseServiceOptions
     ) {
       const policy = getUserPolicy('delete', user, organization);
 
-      return await this.dataSource.transaction(async (manager) => {
+      return await deleteIfMatch(this.dataSource, ifMatch, async (manager) => {
         const allFound = await entityServiceQueryBuilder(
           entityType,
           manager,
@@ -223,6 +223,18 @@ export function createEntityService<
             aclAccessLevels: Roles.fromMiniumLevel('writer'),
           }
         ).getMany();
+        // Without If-Match there is nothing to compare, so delete as before.
+        if (ifMatch != null) {
+          const stale = await claimVersions(
+            manager,
+            entityType,
+            allFound,
+            ifMatch
+          );
+          if (stale) {
+            return stale;
+          }
+        }
         for (const found of allFound) {
           await manager.getRepository(entityType).remove(found);
         }

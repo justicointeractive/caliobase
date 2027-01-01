@@ -10,6 +10,7 @@ import {
   getMetadataArgsStorage,
   ObjectLiteral,
 } from 'typeorm';
+import { refuseWhenInUse } from './recordInUse';
 import { RequestUser } from './RequestUser';
 
 /**
@@ -17,8 +18,8 @@ import { RequestUser } from './RequestUser';
  *
  * An entity opts in with TypeORM's `@VersionColumn()`. Responses that hold one
  * record then carry its version in an `ETag`. A client sends that tag back in
- * `If-Match`, and a save made from an older copy gets a 412 response (RFC 9110,
- * section 13.1.1).
+ * `If-Match`, and a save or delete made from an older copy gets a 412 response
+ * (RFC 9110, section 13.1.1).
  */
 
 /** The versions a client will accept, or `*` for whichever is stored now. */
@@ -109,6 +110,17 @@ export async function saveVersioned<T>(
   throw new ConflictException('this record is being changed too often');
 }
 
+/** Like `saveVersioned`, and answers 409 when other records use these ones. */
+export async function deleteIfMatch<T>(
+  dataSource: DataSource,
+  ifMatch: IfMatch | undefined,
+  deleteRecords: (manager: EntityManager) => Promise<T | typeof staleRecord>
+): Promise<T> {
+  return await refuseWhenInUse(() =>
+    saveVersioned(dataSource, ifMatch, deleteRecords)
+  );
+}
+
 /**
  * Moves each record to its next version, but only from the version that was
  * read. The database compares and changes the version in one statement, so only
@@ -143,6 +155,8 @@ export async function claimVersions(
       .createQueryBuilder()
       .update<ObjectLiteral>(entityType)
       .set(nextVersion)
+      // The save or delete that follows tells subscribers what happened.
+      .callListeners(false)
       .where({
         ...metadata.getEntityIdMap(record),
         [versionColumn.propertyName]: version,

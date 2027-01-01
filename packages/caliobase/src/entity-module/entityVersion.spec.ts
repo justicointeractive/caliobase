@@ -8,6 +8,7 @@ import {
   DataSource,
   JoinTable,
   ManyToMany,
+  ManyToOne,
   PrimaryColumn,
   PrimaryGeneratedColumn,
   VersionColumn,
@@ -42,6 +43,9 @@ const accessPolicy: PolicyStatements<object> = [
 describe.each(databases)(
   'saving from an older copy on $name',
   ({ itWhenSimultaneous, typeormOptions }) => {
+    const afterUpdate = jest.fn();
+    const afterRemove = jest.fn();
+
     const { app, entities, module, request } = useTestingModule(async () => {
       @CaliobaseEntity({ controller: { name: 'version_topic' }, accessPolicy })
       class VersionTopic {
@@ -53,7 +57,11 @@ describe.each(databases)(
         title!: string;
       }
 
-      @CaliobaseEntity({ controller: { name: 'versioned_page' }, accessPolicy })
+      @CaliobaseEntity({
+        controller: { name: 'versioned_page' },
+        accessPolicy,
+        subscribers: [{ afterUpdate, afterRemove }],
+      })
       class VersionedPage {
         @PrimaryGeneratedColumn()
         id!: number;
@@ -76,6 +84,12 @@ describe.each(databases)(
         @IsOptional()
         @ApiPropertyOptional()
         topics?: VersionTopic[];
+
+        @ManyToOne(() => VersionTopic)
+        @Allow()
+        @IsOptional()
+        @ApiPropertyOptional()
+        mainTopic?: VersionTopic;
       }
 
       @CaliobaseEntity({
@@ -155,6 +169,12 @@ describe.each(databases)(
         .patch(url)
         .set({ authorization, ...(ifMatch && { 'if-match': ifMatch }) })
         .send(body);
+    }
+
+    function remove(url: string, ifMatch?: string) {
+      return request
+        .delete(url)
+        .set({ authorization, ...(ifMatch && { 'if-match': ifMatch }) });
     }
 
     it('accepts a save from the current copy and returns a new tag', async () => {
@@ -300,6 +320,76 @@ describe.each(databases)(
       await request.delete(url).set({ authorization }).expect(200);
 
       await save(url, { title: 'Second' }, tag).expect(412);
+    });
+
+    it('tells subscribers about each save and delete once', async () => {
+      const { url, tag } = await create('/versioned_page', { title: 'First' });
+      afterUpdate.mockClear();
+      afterRemove.mockClear();
+
+      const saved = await save(url, { title: 'Second' }, tag).expect(200);
+      expect(afterUpdate).toHaveBeenCalledTimes(1);
+      expect(afterUpdate.mock.calls[0][0].entity).toMatchObject({
+        title: 'Second',
+      });
+
+      await remove(url, saved.headers['etag']).expect(200);
+      expect(afterUpdate).toHaveBeenCalledTimes(1);
+      expect(afterRemove).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses to delete a record that changed', async () => {
+      const { url, tag } = await create('/versioned_page', { title: 'First' });
+      const saved = await save(url, { title: 'Newer' }, tag).expect(200);
+
+      await remove(url, tag).expect(412);
+      expect((await read(url)).body.item.title).toBe('Newer');
+
+      await remove(url, saved.headers['etag']).expect(200);
+      expect((await read(url)).body.item).toBeNull();
+      await remove(url, saved.headers['etag']).expect(412);
+    });
+
+    it('deletes without comparing when a client sends no tag', async () => {
+      const { url, tag } = await create('/versioned_page', { title: 'First' });
+      await save(url, { title: 'Newer' }, tag).expect(200);
+
+      const deleted = await remove(url).expect(200);
+      expect(deleted.body.items).toHaveLength(1);
+      const again = await remove(url).expect(200);
+      expect(again.body.items).toHaveLength(0);
+    });
+
+    itWhenSimultaneous(
+      'never deletes a save that arrives together',
+      async () => {
+        const { url, tag } = await create('/versioned_page', {
+          title: 'First',
+        });
+
+        const [saved, deleted] = await Promise.all([
+          save(url, { title: 'Second' }, tag),
+          remove(url, tag),
+        ]);
+
+        expect([saved.status, deleted.status].sort()).toEqual([200, 412]);
+        const { item } = (await read(url)).body;
+        expect(item?.title).toBe(saved.status === 200 ? 'Second' : undefined);
+      }
+    );
+
+    it('refuses to delete a record that others use', async () => {
+      const topic = await create('/version_topic', { title: 'Music' });
+      const page = await create('/versioned_page', {
+        title: 'First',
+        mainTopic: { id: topic.item.id },
+      });
+
+      await remove(topic.url).expect(409);
+      expect((await read(topic.url)).body.item.title).toBe('Music');
+
+      await remove(page.url).expect(200);
+      await remove(topic.url).expect(200);
     });
 
     it.each([

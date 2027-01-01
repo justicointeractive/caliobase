@@ -5,26 +5,21 @@ import { get, omit } from 'lodash';
 import { ReactElement, ReactNode, useRef, useState } from 'react';
 import { FormContextProvider } from '../components/data/FormContext';
 import { ItemView } from '../components/data/ItemView';
+import { ConfirmButton } from '../components/ConfirmButton';
 import { PendingButton } from '../components/PendingButton';
-import { SaveProblemSummary } from '../components/SaveProblemSummary';
+import { RecordProblemSummary } from '../components/RecordProblemSummary';
 import { SignInAgainDialog } from '../components/SignInAgainDialog';
 import { useUnsavedChanges } from '../context';
 import { ContentField } from '../lib';
+import { describeDeleteProblem } from '../lib/deleteProblem';
 import { focusRing } from '../lib/focusRing';
 import { isSameValue } from '../lib/isSameValue';
 import {
   describeSaveProblem,
   FieldSaveError,
-  SaveProblem,
-} from '../lib/saveProblem';
+  RecordProblem,
+} from '../lib/recordProblem';
 import { FocusView } from './FocusView';
-
-/** What buttons beside the form can use. */
-type RecordEditorState<T> = {
-  item: T;
-  /** Lets the person leave without a warning, once their edit is over. */
-  discardChanges: () => void;
-};
 
 type RecordEditorProps<T> = {
   initialItem: T;
@@ -35,19 +30,22 @@ type RecordEditorProps<T> = {
   recordName: string;
   preTitle: ReactNode;
   title: ReactNode;
-  accessories?: (state: RecordEditorState<T>) => ReactElement | undefined;
-  buttonsBeforeSave?: (state: RecordEditorState<T>) => (ReactElement | null)[];
-  buttonsAfterSave?: (state: RecordEditorState<T>) => (ReactElement | null)[];
+  accessories?: (item: T) => ReactElement | undefined;
+  buttonsAfterSave?: (item: T) => (ReactElement | null)[];
   onGoBack: () => void;
   onSave: (item: T) => Promise<void>;
   /** Runs after a save, once leaving the page no longer warns. */
   onSaved?: () => void;
+  /** Adds a Delete button. */
+  onDelete?: () => Promise<void>;
+  /** Runs after a delete, once leaving the page no longer warns. */
+  onDeleted?: () => void;
   onShowLatest?: () => void;
   latestUrl?: string;
 };
 
 /**
- * A form for one record. It says why a save failed, keeps what was typed, and
+ * A form for one record. It says why a save or delete failed, keeps what was typed, and
  * warns before unsaved changes are lost.
  */
 export function RecordEditor<T extends { id?: string }>(
@@ -59,12 +57,14 @@ export function RecordEditor<T extends { id?: string }>(
     initialItem,
     onSave,
     onSaved,
+    onDelete,
+    onDeleted,
     onShowLatest,
     latestUrl,
   } = props;
 
   const [item, setItem] = useState<T>(initialItem);
-  const [problem, setProblem] = useState<SaveProblem>();
+  const [problem, setProblem] = useState<RecordProblem>();
   const [isSaved, setIsSaved] = useState(props.isJustSaved ?? false);
   const [isSigningIn, setIsSigningIn] = useState(false);
 
@@ -153,12 +153,11 @@ export function RecordEditor<T extends { id?: string }>(
           onSaved?.();
         };
 
-        const state: RecordEditorState<T> = {
-          item,
-          discardChanges: () => {
-            savedItemRef.current = itemRef.current;
-            formContext.discardChanges();
-          },
+        const deleteRecord = async () => {
+          await onDelete?.();
+          savedItemRef.current = itemRef.current;
+          formContext.discardChanges();
+          onDeleted?.();
         };
 
         return (
@@ -168,11 +167,22 @@ export function RecordEditor<T extends { id?: string }>(
               onGoBack={props.onGoBack}
               preTitle={props.preTitle}
               title={props.title}
-              accessories={props.accessories?.(state)}
+              accessories={props.accessories?.(item)}
               buttons={[
-                ...(props.buttonsBeforeSave?.(state) ?? []),
+                onDelete ? (
+                  <ConfirmButton
+                    className="border-red-700 bg-transparent text-red-700"
+                    onConfirmedClick={deleteRecord}
+                    onFailed={(error) => {
+                      setIsSaved(false);
+                      setProblem(describeDeleteProblem(error, recordName));
+                    }}
+                  >
+                    Delete
+                  </ConfirmButton>
+                ) : null,
                 <PendingButton onClick={save}>Save</PendingButton>,
-                ...(props.buttonsAfterSave?.(state) ?? []),
+                ...(props.buttonsAfterSave?.(item) ?? []),
               ]}
               status={
                 isSaved && (
@@ -183,7 +193,7 @@ export function RecordEditor<T extends { id?: string }>(
               }
             >
               {problem && (
-                <SaveProblemSummary
+                <RecordProblemSummary
                   problem={problem}
                   fields={fields}
                   onGoToField={goToField}
@@ -216,7 +226,7 @@ export function RecordEditor<T extends { id?: string }>(
                       </button>
                     </div>
                   )}
-                </SaveProblemSummary>
+                </RecordProblemSummary>
               )}
               <div
                 ref={formRef}
@@ -245,7 +255,7 @@ export function RecordEditor<T extends { id?: string }>(
                 setIsSigningIn(false);
                 setProblem({
                   title: 'You’re signed in again',
-                  message: 'Save now to keep your changes.',
+                  message: problem?.afterSignIn ?? '',
                   isResolved: true,
                 });
               }}

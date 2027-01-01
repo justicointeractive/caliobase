@@ -36,6 +36,13 @@ test('the edit screen has no known accessibility problems', async ({
   await editScreen.page.getByRole('link', { name: 'Examples' }).click();
   await expect(editScreen.leaveDialog).toBeVisible();
   await expectAccessible(editScreen.page);
+
+  await editScreen.leaveDialog
+    .getByRole('button', { name: 'Keep editing' })
+    .click();
+  await editScreen.deleteButton.click();
+  await expect(editScreen.deleteDialog).toBeVisible();
+  await expectAccessible(editScreen.page);
 });
 
 async function expectAccessible(page: Page) {

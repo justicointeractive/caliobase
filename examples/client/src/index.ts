@@ -319,12 +319,17 @@ export interface UpdateImageDto {
   objectStorageObjectId?: string;
 }
 
+export interface Topic {
+  name: string;
+}
+
 export interface Example {
   isPublished?: boolean;
   startTime?: string | null;
   handout?: ObjectStorageObject;
   imageId?: string;
   image?: Image;
+  topic?: Topic;
   blocks?: object;
 }
 
@@ -334,6 +339,7 @@ export interface CreateExampleDto {
   handout?: ObjectStorageObject;
   imageId?: string;
   image?: Image;
+  topic?: Topic;
   blocks?: object;
 }
 
@@ -343,7 +349,16 @@ export interface UpdateExampleDto {
   handout?: ObjectStorageObject;
   imageId?: string;
   image?: Image;
+  topic?: Topic;
   blocks?: object;
+}
+
+export interface CreateTopicDto {
+  name: string;
+}
+
+export interface UpdateTopicDto {
+  name?: string;
 }
 
 export interface UpdateOrganizationProfileDto {
@@ -1514,6 +1529,122 @@ export class Api<
     remove: (id: any, params: RequestParams = {}) =>
       this.request<{ items: Example[]; count?: number }, any>({
         path: `/api/example/${id}`,
+        method: 'DELETE',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+  };
+  topic = {
+    /**
+     * No description
+     *
+     * @tags topic
+     * @name Create
+     * @request POST:/api/topic
+     * @secure
+     */
+    create: (data: CreateTopicDto, params: RequestParams = {}) =>
+      this.request<{ item: Topic }, any>({
+        path: `/api/topic`,
+        method: 'POST',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags topic
+     * @name FindAll
+     * @request GET:/api/topic
+     * @secure
+     */
+    findAll: (
+      query?: {
+        limit?: number;
+        skip?: number;
+        relations?: any[];
+        name?: string;
+        '-name'?: string;
+        'name.startsWith'?: string;
+        '-name.startsWith'?: string;
+        'name.startsWith.i'?: string;
+        '-name.startsWith.i'?: string;
+        'name.endsWith'?: string;
+        '-name.endsWith'?: string;
+        'name.endsWith.i'?: string;
+        '-name.endsWith.i'?: string;
+        'name.contains'?: string;
+        '-name.contains'?: string;
+        'name.contains.i'?: string;
+        '-name.contains.i'?: string;
+        'name.in'?: string[];
+        '-name.in'?: string[];
+        orderBy?: ('name.asc' | 'name.desc')[];
+        select?: ('id' | 'name')[];
+      },
+      params: RequestParams = {}
+    ) =>
+      this.request<{ items: Topic[]; count?: number }, any>({
+        path: `/api/topic`,
+        method: 'GET',
+        query: query,
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags topic
+     * @name FindOne
+     * @request GET:/api/topic/{id}
+     * @secure
+     */
+    findOne: (id: any, params: RequestParams = {}) =>
+      this.request<{ item?: Topic }, any>({
+        path: `/api/topic/${id}`,
+        method: 'GET',
+        secure: true,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags topic
+     * @name Update
+     * @request PATCH:/api/topic/{id}
+     * @secure
+     */
+    update: (id: any, data: UpdateTopicDto, params: RequestParams = {}) =>
+      this.request<{ items: Topic[]; count?: number }, any>({
+        path: `/api/topic/${id}`,
+        method: 'PATCH',
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: 'json',
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags topic
+     * @name Remove
+     * @request DELETE:/api/topic/{id}
+     * @secure
+     */
+    remove: (id: any, params: RequestParams = {}) =>
+      this.request<{ items: Topic[]; count?: number }, any>({
+        path: `/api/topic/${id}`,
         method: 'DELETE',
         secure: true,
         format: 'json',

@@ -331,7 +331,8 @@ export function createEntityController<
       @ApiOkPaginatedResponse({
         type: ControllerService.Entity,
       })
-      async remove(@Param() params: unknown, @Request() { user }: RequestUser) {
+      async remove(@Param() params: unknown, @Request() request: RequestUser) {
+        const { user } = request;
         assert(user, UnauthorizedException);
         return new PaginationItemsResponse(
           await this.service.remove(
@@ -339,6 +340,7 @@ export function createEntityController<
             {
               user,
               ...getOwnerIdMixIn(user),
+              ifMatch: getIfMatch(request),
             }
           )
         );

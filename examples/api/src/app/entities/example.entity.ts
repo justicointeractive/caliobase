@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import { Column, ManyToOne, VersionColumn } from 'typeorm';
 import { Image } from './image.entity';
+import { Topic } from './topic.entity';
 
 @CaliobaseEntity({
   controller: {
@@ -64,6 +65,12 @@ export class Example {
   @ApiPropertyOptional()
   @ManyToOne(() => Image, { eager: true })
   image?: Image;
+
+  @Allow()
+  @IsOptional()
+  @ApiPropertyOptional()
+  @ManyToOne(() => Topic, { eager: true })
+  topic?: Topic;
 
   @Column({ type: 'simple-json', nullable: true })
   @IsObject()

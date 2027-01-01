@@ -1,8 +1,8 @@
-import { EditScreen, expect, test, token } from './admin';
+import { EditScreen, expect, test } from './admin';
 import { createMember } from './members';
 
 test('says why a change to a user failed', async ({ page, editScreen }) => {
-  const member = await createMember(token());
+  const member = await createMember('writer');
   await editScreen.page.goto(
     `/users/${member.organizationId}:${member.userId}`
   );

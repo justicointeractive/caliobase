@@ -2,7 +2,7 @@ import { get } from 'lodash';
 import { Fragment, useId, useState } from 'react';
 import { useUserContext } from '../context';
 import { ContentField } from '../lib';
-import { FieldMessages } from '../lib/saveProblem';
+import { FieldMessages } from '../lib/recordProblem';
 
 export function Fieldset<T extends Record<string, unknown>>(props: {
   fields: ContentField<any, any, any>[];

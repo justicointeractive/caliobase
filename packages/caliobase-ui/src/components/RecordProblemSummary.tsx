@@ -2,20 +2,20 @@ import clsx from 'clsx';
 import { ReactNode, useEffect, useRef } from 'react';
 import { ContentField } from '../lib';
 import { focusRing } from '../lib/focusRing';
-import { SaveProblem } from '../lib/saveProblem';
+import { RecordProblem } from '../lib/recordProblem';
 
 /**
- * Says why a save failed and takes the person to each field that needs a fix.
+ * Says why a save or delete failed and takes the person to each field that needs a fix.
  * It takes focus when it appears, so that screen readers read it and a long
  * page scrolls to it.
  */
-export function SaveProblemSummary({
+export function RecordProblemSummary({
   problem,
   fields,
   onGoToField,
   children,
 }: {
-  problem: SaveProblem;
+  problem: RecordProblem;
   fields: readonly ContentField[];
   onGoToField: (property: string) => void;
   children?: ReactNode;

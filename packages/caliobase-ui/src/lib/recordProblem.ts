@@ -10,8 +10,8 @@ import { explainValidationMessage } from './validationMessages';
 
 export type FieldMessages = Readonly<Record<string, readonly string[]>>;
 
-/** Why a save failed, in words for the person who pressed Save. */
-export type SaveProblem = {
+/** Why a save or delete failed, in words for the person who tried it. */
+export type RecordProblem = {
   title: string;
   message: string;
   /** Messages to show beside a field, by the field's property. */
@@ -19,7 +19,9 @@ export type SaveProblem = {
   /** Messages that don't belong to one of the fields on the screen. */
   details?: readonly string[];
   action?: 'sign-in' | 'show-latest';
-  /** True when nothing is wrong any more, but the save still has to be made. */
+  /** What to do once the person has signed in again. */
+  afterSignIn?: string;
+  /** True when nothing is wrong any more, but the person still has to act. */
   isResolved?: boolean;
 };
 
@@ -31,11 +33,11 @@ export class FieldSaveError extends Error {
   }
 }
 
-/** The stored record changed or was deleted after this copy was opened. */
-export class RecordConflictError extends Error {
-  constructor(readonly reason: 'changed' | 'deleted') {
-    super(`the record was ${reason} after it was opened`);
-    this.name = 'RecordConflictError';
+/** The API left the stored record as it was, rather than failing. */
+export class RecordRefusedError extends Error {
+  constructor(readonly reason: 'changed' | 'deleted' | 'not-allowed') {
+    super(`the record could not be changed: ${reason}`);
+    this.name = 'RecordRefusedError';
   }
 }
 
@@ -53,7 +55,7 @@ export function describeSaveProblem(
     item: Record<string, unknown>;
     recordName: string;
   }
-): SaveProblem {
+): RecordProblem {
   if (error instanceof FieldSaveError) {
     return {
       title: notSaved,
@@ -62,18 +64,28 @@ export function describeSaveProblem(
     };
   }
 
-  if (error instanceof RecordConflictError) {
+  const notAllowed: RecordProblem = {
+    title: notSaved,
+    message: `Your account isn’t allowed to make this change. ${textKept} Ask a manager of this website for help.`,
+  };
+
+  if (error instanceof RecordRefusedError) {
     const name = recordName.toLowerCase();
-    return error.reason === 'deleted'
-      ? {
+    switch (error.reason) {
+      case 'deleted':
+        return {
           title: notSaved,
           message: `This ${name} was deleted after you opened it. Copy anything you want to keep before you leave this page.`,
-        }
-      : {
+        };
+      case 'changed':
+        return {
           title: notSaved,
           message: `This ${name} was changed after you opened it. ${textKept} Open the latest version to compare, and add your changes there.`,
           action: 'show-latest',
         };
+      case 'not-allowed':
+        return notAllowed;
+    }
   }
 
   if (isConnectionFailure(error)) {
@@ -88,14 +100,12 @@ export function describeSaveProblem(
       title: notSaved,
       message: `You’ve been signed out. ${textKept} Sign in again, then save.`,
       action: 'sign-in',
+      afterSignIn: 'Save now to keep your changes.',
     };
   }
 
   if (isPermissionFailure(error)) {
-    return {
-      title: notSaved,
-      message: `Your account isn’t allowed to make this change. ${textKept} Ask a manager of this website for help.`,
-    };
+    return notAllowed;
   }
 
   switch (getResponseStatus(error)) {
@@ -124,7 +134,7 @@ function describeValidation(
   messages: readonly string[],
   fields: readonly ContentField[],
   item: Record<string, unknown>
-): SaveProblem {
+): RecordProblem {
   const byField = new Map<string, Set<string>>();
   const details = new Set<string>();
 

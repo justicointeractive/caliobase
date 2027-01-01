@@ -1,61 +1,51 @@
 import { randomUUID } from 'crypto';
+import { send } from './api';
+import { token } from './session';
 
 type Member = { organizationId: string; userId: string; roles: string[] };
 
-/** Adds a second person to the website, as an invitation link does. */
-export async function createMember(ownerToken: string) {
+/** Adds another person to the website, as an invitation link does. */
+export async function createMember(role: 'writer' | 'guest') {
+  const person = {
+    email: `john.doe+${randomUUID()}@example.com`,
+    password: 'made-up-password-2',
+    profile: { firstName: 'John', lastName: 'Doe' },
+  };
   const invitation = await send<{ token: string }>(
     'POST',
     'organization/invitation',
-    ownerToken,
-    { roles: ['writer'] }
+    token(),
+    { roles: [role] }
   );
-  const { accessToken } = await send<{ accessToken: string }>(
+  const user = await send<{ accessToken: string }>(
     'POST',
     'auth/user/create',
     undefined,
-    {
-      email: `john.doe+${randomUUID()}@example.com`,
-      password: 'made-up-password-2',
-      profile: { firstName: 'John', lastName: 'Doe' },
-    }
+    person
   );
   const member = await send<Member>(
     'POST',
     `organization/invitation/${invitation.token}/claim`,
-    accessToken
+    user.accessToken
+  );
+  const session = await send<{ accessToken: string }>(
+    'POST',
+    `organization/${member.organizationId}/token`,
+    user.accessToken,
+    {}
   );
 
   return {
     ...member,
+    password: person.password,
+    token: session.accessToken,
     readRoles: async () => {
       const { roles } = await send<Member>(
         'GET',
         `organization/member/${member.userId}`,
-        ownerToken
+        token()
       );
       return roles;
     },
   };
-}
-
-async function send<T>(
-  method: string,
-  path: string,
-  token?: string,
-  body?: object
-) {
-  const response = await fetch(`http://localhost:5201/api/${path}`, {
-    method,
-    headers: {
-      'content-type': 'application/json',
-      ...(token && { authorization: `Bearer ${token}` }),
-    },
-    body: body && JSON.stringify(body),
-  });
-  if (!response.ok) {
-    throw new Error(`${method} ${path}: ${await response.text()}`);
-  }
-  const result: T = await response.json();
-  return result;
 }

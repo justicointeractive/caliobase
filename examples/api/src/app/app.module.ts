@@ -12,6 +12,7 @@ import { AppService } from './app.service';
 import { Example } from './entities/example.entity';
 import { Image } from './entities/image.entity';
 import { OrganizationProfile } from './entities/organization-profile.entity';
+import { Topic } from './entities/topic.entity';
 import { UserProfile } from './entities/user-profile.entity';
 
 @Module({
@@ -23,7 +24,7 @@ import { UserProfile } from './entities/user-profile.entity';
     }),
     CaliobaseModule.forRootAsync({
       allowCreateOwnOrganizations: true,
-      controllerEntities: [Image, Example],
+      controllerEntities: [Image, Example, Topic],
       otherEntities: [],
       profileEntities: {
         OrganizationProfile,

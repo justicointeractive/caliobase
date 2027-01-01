@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { groupBy } from 'lodash';
 import { ContentField } from '../../lib';
-import { FieldMessages } from '../../lib/saveProblem';
+import { FieldMessages } from '../../lib/recordProblem';
 import { Fieldset } from '../Fieldset';
 
 export function ItemView<T extends { id?: string | number }>({

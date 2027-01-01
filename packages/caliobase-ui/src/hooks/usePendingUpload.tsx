@@ -3,7 +3,7 @@ import { useLatestValueRef } from 'use-async-effect-state';
 import { useFormContext } from '../components/data/FormContext';
 import { ContentField } from '../lib';
 import { isConnectionFailure, isSignInExpired } from '../lib/errorResponse';
-import { FieldSaveError } from '../lib/saveProblem';
+import { FieldSaveError } from '../lib/recordProblem';
 
 /**
  * Holds a chosen file and uploads it when the record is saved. If the save then
