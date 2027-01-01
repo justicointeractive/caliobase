@@ -185,6 +185,7 @@ export type ICaliobaseObjectStorageObject = {
   contentLength: number;
   contentType: string;
   cdnUrl: string;
+  key?: string;
 };
 
 export type ICaliobaseSignedObjectUpload = {

@@ -1562,7 +1562,10 @@
                 "type": "string",
                 "enum": [
                   "id",
+                  "version",
                   "name",
+                  "isPublished",
+                  "startTime",
                   "imageId",
                   "blocks"
                 ]
@@ -3439,6 +3442,16 @@
       "Example": {
         "type": "object",
         "properties": {
+          "isPublished": {
+            "type": "boolean"
+          },
+          "startTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "handout": {
+            "$ref": "#/components/schemas/ObjectStorageObject"
+          },
           "imageId": {
             "type": "string"
           },
@@ -3453,6 +3466,16 @@
       "CreateExampleDto": {
         "type": "object",
         "properties": {
+          "isPublished": {
+            "type": "boolean"
+          },
+          "startTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "handout": {
+            "$ref": "#/components/schemas/ObjectStorageObject"
+          },
           "imageId": {
             "type": "string"
           },
@@ -3467,6 +3490,16 @@
       "UpdateExampleDto": {
         "type": "object",
         "properties": {
+          "isPublished": {
+            "type": "boolean"
+          },
+          "startTime": {
+            "type": "string",
+            "nullable": true
+          },
+          "handout": {
+            "$ref": "#/components/schemas/ObjectStorageObject"
+          },
           "imageId": {
             "type": "string"
           },

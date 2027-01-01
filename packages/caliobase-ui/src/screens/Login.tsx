@@ -11,7 +11,7 @@ import { useUserContext } from '../context/UserContext';
 import { CaliobaseOrganization, createInstanceFromFields } from '../lib';
 import { CancelationError } from '../lib/CancelationError';
 import { bearerToken } from '../lib/bearerToken';
-import { promisePopup } from '../lib/promisePopup';
+import { signInWithProvider } from '../lib/signInWithProvider';
 import { DescribeInvitation } from './AcceptInvitationView';
 
 export function LoginScreen() {
@@ -120,36 +120,14 @@ export function useLogin() {
   const handleSignInSSO = useCallback(
     async (provider: string) => {
       try {
-        const {
-          data: { authUrl, nonce },
-        } = await api.auth.socialAuthUrl({
-          provider,
-        });
-
-        const providerResponse = (await promisePopup(authUrl)) as {
-          id_token?: string;
-          access_token?: string;
-        };
-
-        const { id_token: providerIdToken, access_token: providerAccessToken } =
-          providerResponse;
-
-        const {
-          data: { accessToken },
-        } = await api.auth.socialValidate({
-          provider,
-          idToken: providerIdToken,
-          accessToken: providerAccessToken,
-          nonce,
-        });
-
+        const accessToken = await signInWithProvider(api, provider);
         await startSessionWithUserAccessToken(accessToken, null);
       } catch (err) {
         onError(err);
         throw err;
       }
     },
-    [api.auth, onError, startSessionWithUserAccessToken]
+    [api, onError, startSessionWithUserAccessToken]
   );
 
   const modeLabel = mode === 'create' ? 'Create account' : 'Log in';
@@ -278,7 +256,7 @@ export function Login() {
           </div>
           <div>
             <button
-              className="rounded bg-gray-200 py-1 px-2 text-xs font-bold text-gray-600"
+              className="rounded bg-gray-200 px-2 py-1 text-xs font-bold text-gray-600"
               onClick={() => setSearchParams({})}
             >
               Decline

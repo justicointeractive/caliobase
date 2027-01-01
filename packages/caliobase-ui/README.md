@@ -17,6 +17,118 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
 
 The option accepts `cms`, `/cms`, or `/cms/` and normalizes them to `/cms`. Apps still need their bundler/static host configured to serve built assets from the same subdirectory.
 
+## Saving a record
+
+The edit screens need no configuration for any of this.
+
+- **A failed save** says what went wrong in plain words and keeps what was typed.
+  Messages from `class-validator` appear beside their field. A lost connection,
+  an expired sign-in, missing permission and a server error each get their own
+  message. A person whose sign-in expired can sign in again without leaving the
+  page.
+- **Leaving with unsaved changes** asks first. That covers links, the back
+  button, closing the tab and signing out.
+- **Two people editing:** the second person's save is refused with a message, and
+  what they typed stays on the screen. Turn this on for each entity in the API:
+  see "Two people editing the same record" in the `@caliobase/caliobase` README.
+
+`class-validator` messages that start with the property's name are matched to
+that field and reworded. Any other text, such as your own `message`, is shown as
+you wrote it.
+
+A screen of your own can use the same warning. Pass `useUnsavedChanges` a
+function that says whether there is anything to lose:
+
+```tsx
+import { useUnsavedChanges } from '@caliobase/caliobase-ui';
+
+useUnsavedChanges(() => draft !== savedDraft);
+```
+
+## Fields for yes or no, a time and a file
+
+```tsx
+import {
+  BooleanTableCell,
+  BooleanValueEditor,
+  FileTableCell,
+  FileValueEditor,
+  TimeTableCell,
+  TimeValueEditor,
+} from '@caliobase/caliobase-ui';
+
+builder.addEntity('event', {
+  label: { singular: 'Event', plural: 'Events' },
+  fields: [
+    {
+      label: 'Show on the website',
+      property: 'isPublished',
+      defaultValue: () => false,
+      editor: BooleanValueEditor,
+      editorOptions: { description: 'Visitors can see this event.' },
+      tableCell: { component: BooleanTableCell },
+    },
+    {
+      label: 'Start time',
+      property: 'startTime',
+      defaultValue: () => null,
+      editor: TimeValueEditor,
+      tableCell: { component: TimeTableCell },
+    },
+    {
+      label: 'Flyer',
+      property: 'flyer',
+      defaultValue: () => null,
+      editor: FileValueEditor,
+      editorOptions: { accept: '.pdf', fileTypeName: 'PDF' },
+      tableCell: { component: FileTableCell },
+    },
+  ],
+});
+```
+
+The matching columns in the API:
+
+```ts
+@Column({ default: false })
+@IsBoolean()
+@IsOptional()
+@ApiPropertyOptional()
+isPublished?: boolean;
+
+@Column({ type: String, nullable: true })
+@IsMilitaryTime()
+@IsOptional()
+@ApiPropertyOptional({ type: String, nullable: true })
+startTime?: string | null;
+
+@ManyToOne(() => ObjectStorageObject, { eager: true })
+@Allow()
+@IsOptional()
+@ApiPropertyOptional()
+flyer?: ObjectStorageObject;
+```
+
+| Field                | Value                                         | Options                                                                                                      |
+| -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `BooleanValueEditor` | `true` or `false`                             | `description`: what ticking the box does                                                                     |
+| `TimeValueEditor`    | `HH:mm` text in 24-hour time, or `null`       | Any `<input>` attribute                                                                                      |
+| `FileValueEditor`    | The uploaded `ObjectStorageObject`, or `null` | `accept`: allowed types, as in `<input accept>`. `fileTypeName`: what to call one in messages, such as "PDF" |
+
+- A time has no date or time zone. `TimeValueEditor` also reads the `HH:mm:ss`
+  that a database `time` column returns.
+- A chosen file uploads when the record is saved. It needs the same object
+  storage and bucket CORS rules as pictures: allow `PUT`, and expose `ETag`.
+- `accept` only guides the person. Check the file in the API as well if the type
+  matters.
+- "Remove" clears the link. The uploaded file stays in storage.
+
+### Messages in your own fields
+
+An editor receives `isValid`, and `describedBy` with the id of the message below
+it. Pass `describedBy` to your input as `aria-describedby`, so that screen readers
+read the message.
+
 ## Declaring custom Editor.js block tools
 
 `EditorJsValueEditor` includes Caliobase's built-in `header`, `list`, `image`, and `attaches` tools. Host applications can add site-specific Editor.js block tools through the field `editorOptions.tools` map; the map is merged into the default tools before Editor.js starts.

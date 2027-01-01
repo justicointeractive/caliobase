@@ -2,6 +2,8 @@ import { parseISO } from 'date-fns';
 import { get } from 'lodash';
 import { FunctionComponent } from 'react';
 import { ensureArray } from '../../lib/ensureArray';
+import { formatTimeOfDay } from '../../lib/formatTimeOfDay';
+import { getFileName, isStoredFile } from '../../lib/storedFile';
 import { ContentField } from '../../lib/types';
 
 export type TableCellComponent<TOptions> = FunctionComponent<{
@@ -33,6 +35,21 @@ export const StringListTableCell: TableCellComponent<{ property?: string }> = ({
     </div>
   );
 };
+
+export const BooleanTableCell: TableCellComponent<unknown> = ({ value }) => (
+  <div>{value ? 'Yes' : 'No'}</div>
+);
+
+/** Shows a stored time of day, such as `18:30`, the way the reader writes it. */
+export const TimeTableCell: TableCellComponent<unknown> = ({ value }) => (
+  <div>{typeof value === 'string' && formatTimeOfDay(value)}</div>
+);
+
+export const FileTableCell: TableCellComponent<unknown> = ({ value }) => (
+  <div className="line-clamp-1">
+    {isStoredFile(value) && getFileName(value)}
+  </div>
+);
 
 export const LocaleDateTableCell: TableCellComponent<unknown> = ({ value }) => (
   <div>{value && parseISO(String(value)).toLocaleString()}</div>

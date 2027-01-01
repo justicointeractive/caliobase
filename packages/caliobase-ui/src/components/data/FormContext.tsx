@@ -1,28 +1,47 @@
-import { remove } from 'lodash';
 import { createContext, ReactNode, useContext, useMemo } from 'react';
 import { ContentField } from '../../lib';
 
+/** A field that keeps its own state until the record is saved. */
 export type FormControl = {
   field: ContentField<any, any, any>;
   onBeforeSave: <T>(value: T, field: ContentField<any, any, any>) => Promise<T>;
+  hasChanges: () => boolean;
+  /** Called once the value from the last `onBeforeSave` has been stored. */
+  onSaved: () => void;
 };
 
 export class FormContextValue {
-  controls: FormControl[] = [];
+  private readonly controls = new Set<FormControl>();
+  private isDiscarded = false;
 
   addFormControl(control: FormControl) {
-    this.controls.push(control);
+    this.controls.add(control);
 
     return () => {
-      remove(this.controls, control);
+      this.controls.delete(control);
     };
   }
 
-  async onBeforeSave<T>(value: T) {
-    for (const control of this.controls) {
+  hasChanges() {
+    return (
+      !this.isDiscarded &&
+      [...this.controls].some((control) => control.hasChanges())
+    );
+  }
+
+  discardChanges() {
+    this.isDiscarded = true;
+  }
+
+  async prepareSave<T>(value: T) {
+    const controls = [...this.controls];
+    for (const control of controls) {
       value = await control.onBeforeSave(value, control.field);
     }
-    return value;
+    return {
+      value,
+      onSaved: () => controls.forEach((control) => control.onSaved()),
+    };
   }
 }
 

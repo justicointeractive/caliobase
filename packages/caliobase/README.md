@@ -91,6 +91,56 @@ controller or entity changes affect the API shape, regenerate the client and
 commit the generated artifacts rather than maintaining hand-written fetch
 wrappers.
 
+## Two people editing the same record
+
+By default the last save wins. To refuse a save made from an older copy, add
+TypeORM's `@VersionColumn()` to the entity:
+
+```ts
+import { VersionColumn } from 'typeorm';
+
+@CaliobaseEntity({ controller: { name: 'page' } })
+export class Page {
+  // The default gives rows that already exist a version.
+  @VersionColumn({ default: 1 })
+  version!: number;
+}
+```
+
+This adds one column, so it needs a migration. Entities without it need no
+change and behave as before.
+
+Responses with one record then have an `ETag`, such as `"3.Zk1q0aXv9LwB2c-d"`. A
+client sends it back to say which copy it edited:
+
+```http
+PATCH /page/page_123
+If-Match: "3.Zk1q0aXv9LwB2c-d"
+```
+
+| Request                                                     | Result                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------- |
+| The stored record is still at that version                  | Saved. The response has the new `ETag`                     |
+| The record was changed or deleted since                     | `412 Precondition Failed`, and nothing is changed          |
+| No `If-Match`, as from scripts and older clients            | Saved. The version still moves on, so other editors notice |
+| Two requests for the same version arrive at the same moment | One is saved and the other gets `412`                      |
+
+- The Caliobase admin sends `If-Match` by itself.
+- `PATCH` and `PUT` check `If-Match`. `DELETE` doesn't.
+- A controller that replaces `update` or `upsert` and calls the service itself
+  has to pass `ifMatch: getIfMatch(request)` along with `user` and
+  `organization`.
+- Don't put a validation decorator on the version column. Clients shouldn't set
+  it.
+- The version changes when the record is saved, including its links to other
+  records. Requests to the separate relation endpoints, such as
+  `POST /page/page_123/tags`, don't change it.
+- When the admin is on a different origin from the API, allow the `If-Match`
+  request header in CORS. Caliobase exposes `ETag` itself.
+- PostgreSQL and MySQL decide simultaneous saves correctly. TypeORM shares one
+  connection for SQLite and can't run two transactions at once, so use SQLite
+  for development only.
+
 ## Cancellable server-side object storage
 
 `ObjectStorageOperationOptions` adds optional `signal` and `requestTimeoutMs`

@@ -69,9 +69,7 @@ Run `nx affected:test` to execute the unit tests affected by a change.
 
 ## Running end-to-end tests
 
-Run `nx e2e my-app` to execute the end-to-end tests via [Cypress](https://www.cypress.io).
-
-Run `nx affected:e2e` to execute the end-to-end tests affected by a change.
+Run `npm run e2e` to test the example admin in a browser with [Playwright](https://playwright.dev). See [its README](examples/cms-e2e/README.md) for what it needs.
 
 ## Understand your workspace
 

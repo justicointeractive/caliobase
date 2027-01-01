@@ -7,12 +7,15 @@ export function LabeledInput<TValue>({
   label,
   placeholder,
   isValid = true,
+  inputId,
   children,
 }: {
   value: TValue;
   label?: string;
   placeholder?: string;
   isValid?: boolean;
+  /** The id of the input that the label describes. */
+  inputId?: string;
   children: ReactElement<{ readOnly?: boolean; disabled?: boolean }>;
 }) {
   const [focus, setFocus] = useState(false);
@@ -40,6 +43,7 @@ export function LabeledInput<TValue>({
     >
       <div className="relative grid">{children}</div>
       <label
+        htmlFor={inputId}
         className={clsx(
           'pointer-events-none absolute bg-[color:var(--bg)] font-bold ',
           'transition-all',
@@ -51,7 +55,8 @@ export function LabeledInput<TValue>({
       >
         {label}
       </label>
-      <label
+      <span
+        aria-hidden
         className={clsx(
           'pointer-events-none absolute bg-[color:var(--bg)] font-bold',
           'transition-all',
@@ -62,7 +67,7 @@ export function LabeledInput<TValue>({
         )}
       >
         {placeholder || label}
-      </label>
+      </span>
     </div>
   );
 }

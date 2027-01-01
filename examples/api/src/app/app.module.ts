@@ -6,6 +6,7 @@ import {
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { dataDirectory } from '../dataDirectory';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { Example } from './entities/example.entity';
@@ -17,7 +18,7 @@ import { UserProfile } from './entities/user-profile.entity';
   imports: [
     TypeOrmModule.forRoot({
       type: 'better-sqlite3',
-      database: './tmp/test-data.db',
+      database: `${dataDirectory}/test-data.db`,
       autoLoadEntities: true,
     }),
     CaliobaseModule.forRootAsync({

@@ -1,12 +1,18 @@
 import {
+  BooleanTableCell,
+  BooleanValueEditor,
   CaliobaseUI,
   CaliobaseUiConfigurationBuilder,
   ContentFieldInput,
   EditorJsValueEditor,
+  FileTableCell,
+  FileValueEditor,
   ImageTableCell,
   ImageValueEditor,
   loadImage,
   TextValueEditor,
+  TimeTableCell,
+  TimeValueEditor,
   TitleTextValueEditor,
 } from '@caliobase/caliobase-ui';
 import { Api, Image } from '@caliobase/examples-client';
@@ -114,6 +120,29 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
     fields: [
       idField,
       nameField,
+      {
+        label: 'Show on the website',
+        property: 'isPublished',
+        defaultValue: () => false,
+        editor: BooleanValueEditor,
+        editorOptions: { description: 'Visitors can see this page.' },
+        tableCell: { component: BooleanTableCell, width: '8rem' },
+      },
+      {
+        label: 'Start time',
+        property: 'startTime',
+        defaultValue: () => null,
+        editor: TimeValueEditor,
+        tableCell: { component: TimeTableCell, width: '7rem' },
+      },
+      {
+        label: 'Handout',
+        property: 'handout',
+        defaultValue: () => null,
+        editor: FileValueEditor,
+        editorOptions: { accept: '.pdf', fileTypeName: 'PDF' },
+        tableCell: { component: FileTableCell },
+      },
       {
         label: 'Image',
         property: 'image',

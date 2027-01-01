@@ -1,29 +1,32 @@
 import { faTrash, faUpload } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import clsx from 'clsx';
 import { MouseEventHandler, useCallback, useEffect, useState } from 'react';
 import { useFileDrop } from '../hooks/useFileDrop';
+import { usePendingUpload } from '../hooks/usePendingUpload';
 import { useUploadImage } from '../hooks/useUploadImage';
 import { ContentField } from '../lib';
-import { useFormContext } from './data/FormContext';
+import { focusRing } from '../lib/focusRing';
 
 export function ImageUpload({
   image: existingFile,
   onChange,
   field,
+  describedBy,
 }: {
   field: ContentField;
   image: unknown | null;
   onChange: (value: unknown | null) => void;
   isValid: boolean;
+  describedBy?: string;
 }) {
   const { uploadImageFile, toUrl } = useUploadImage();
 
-  const formContext = useFormContext();
-
-  const [pendingFile, setPendingFile] = useState<{
-    file: File;
-    previewUrl: string;
-  } | null>(null);
+  const [pendingFile, setPendingFile] = usePendingUpload(
+    field,
+    uploadImageFile
+  );
+  const previewUrl = usePreviewUrl(pendingFile);
 
   const {
     handleChooseFile,
@@ -33,40 +36,15 @@ export function ImageUpload({
     dragOver,
   } = useFileDrop({
     acceptTypes: 'image/*',
-    onChange: useCallback((files) => {
-      const file = files?.[0];
-      if (file) {
-        const previewUrl = URL.createObjectURL(file);
-        setPendingFile({ file, previewUrl });
-      } else {
-        setPendingFile(null);
-      }
-    }, []),
+    onChange: useCallback(
+      (files) => {
+        if (files?.[0]) {
+          setPendingFile(files[0]);
+        }
+      },
+      [setPendingFile]
+    ),
   });
-
-  useEffect(() => {
-    if (pendingFile) {
-      const removeFormControl = formContext.addFormControl({
-        field,
-        onBeforeSave: async (item, f) => {
-          const image = await uploadImageFile(pendingFile.file);
-          return { ...item, [f.property]: image };
-        },
-      });
-
-      return () => {
-        removeFormControl();
-      };
-    }
-    return () => void 0;
-  }, [
-    field,
-    formContext,
-    onChange,
-    pendingFile,
-    setPendingFile,
-    uploadImageFile,
-  ]);
 
   const hasFile = !!(pendingFile || existingFile);
 
@@ -76,42 +54,62 @@ export function ImageUpload({
       setPendingFile(null);
       onChange(null);
     },
-    [onChange]
+    [onChange, setPendingFile]
   );
 
   return (
     <div
+      role="group"
+      aria-label={field.label}
+      aria-describedby={describedBy}
       className="relative"
       onDragOver={handleDragOver}
       onDrop={handleFileDrop}
     >
       <div className="h-[220px] rounded bg-gray-300">
-        {pendingFile?.previewUrl || existingFile ? (
+        {previewUrl || existingFile ? (
           <img
             className="absolute inset-0 h-full w-full object-contain object-center"
-            src={pendingFile?.previewUrl || toUrl(existingFile)}
-            alt={'Preview'}
+            src={previewUrl || toUrl(existingFile)}
+            alt={`Preview of ${field.label}`}
           />
         ) : (
           <button
-            className="absolute inset-2 grid place-content-center place-items-center gap-3 text-gray-400"
+            type="button"
+            className={clsx(
+              'absolute inset-2 grid place-content-center place-items-center gap-3 rounded text-gray-700',
+              focusRing
+            )}
             onClick={handleChooseFile}
           >
             <FontAwesomeIcon className="h-12 w-12" icon={faUpload} />
-            <div>Drop an image here to upload or click to browse.</div>
+            <div>
+              <span className="block font-bold">{field.label}</span>
+              Drop an image here to upload or click to browse.
+            </div>
           </button>
         )}
       </div>
       {hasFile && (
-        <div className="absolute left-1 bottom-1 flex gap-1">
+        <div className="absolute bottom-1 left-1 flex gap-1">
           <button
-            className="flex rounded border border-gray-400 bg-gray-200 p-1 text-gray-700 disabled:opacity-60"
+            type="button"
+            aria-label={`Replace ${field.label}`}
+            className={clsx(
+              'flex rounded border border-gray-400 bg-gray-200 p-2 text-gray-700',
+              focusRing
+            )}
             onClick={handleChooseFile}
           >
             <FontAwesomeIcon className="h-3 w-3" icon={faUpload} />
           </button>
           <button
-            className="flex rounded border border-gray-400 bg-gray-200 p-1 text-gray-700 disabled:opacity-60"
+            type="button"
+            aria-label={`Remove ${field.label}`}
+            className={clsx(
+              'flex rounded border border-gray-400 bg-gray-200 p-2 text-gray-700',
+              focusRing
+            )}
             onClick={handleClearFile}
           >
             <FontAwesomeIcon className="h-3 w-3" icon={faTrash} />
@@ -128,4 +126,20 @@ export function ImageUpload({
       )}
     </div>
   );
+}
+
+function usePreviewUrl(file: File | null) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (file == null) {
+      setPreviewUrl(null);
+      return undefined;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  return previewUrl;
 }

@@ -7,13 +7,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
 import { ModalDialog } from '../components/ModalDialog';
 import { ContentTable } from '../components/data/ContentTable';
-import { ItemView } from '../components/data/ItemView';
 import { RoleDetailEditor } from '../components/data/RoleDetailEditor';
 import { useApiContext } from '../context';
 import { useUserContext } from '../context/UserContext';
 import { rolesField } from '../lib/commonFields';
-import { CaliobaseMember, CaliobaseMemberInvitationToken } from '../lib/types';
+import { CaliobaseMemberInvitationToken } from '../lib/types';
 import { FocusView } from '../patterns/FocusView';
+import { RecordEditor } from '../patterns/RecordEditor';
 
 export function OrganizationMemberListView() {
   const navigate = useNavigate();
@@ -88,7 +88,7 @@ export function OrganizationMemberDetailView() {
 
   const [orgId, userId] = orgUserId.split(':');
 
-  const [item, setItem] = useAsyncEffectState(
+  const [item] = useAsyncEffectState(
     undefined,
     async (signal) => {
       if (userOrgApi == null) {
@@ -103,39 +103,40 @@ export function OrganizationMemberDetailView() {
 
       return { id: `${member?.organizationId}_${member?.userId}`, ...member };
     },
-    [userOrgApi]
+    [userId]
   );
 
   const navigateToList = useCallback(() => {
     void navigate('./..');
   }, [navigate]);
 
-  const onSave = useCallback(
-    async (item: CaliobaseMember & { id: string }) => {
-      await userOrgApi?.organization.updateMember(item.userId, {
-        roles: item.roles,
-      });
-      navigateToList();
-    },
-    [navigateToList, userOrgApi?.organization]
-  );
+  if (item == null) {
+    return (
+      <FocusView
+        onGoBack={navigateToList}
+        preTitle="User Management"
+        title="Users"
+        buttons={[]}
+      />
+    );
+  }
 
   return (
-    <FocusView
-      onGoBack={navigateToList}
+    <RecordEditor
+      initialItem={item}
+      fields={memberFields}
+      recordName="User"
       preTitle="User Management"
       title="Users"
-      buttons={[<button onClick={() => item && onSave(item)}>Save</button>]}
-    >
-      {item && (
-        <ItemView
-          key={item.id}
-          itemState={item}
-          onItemChange={setItem}
-          fields={memberFields}
-        />
-      )}
-    </FocusView>
+      onGoBack={navigateToList}
+      onSave={async (member) => {
+        invariant(userOrgApi);
+        await userOrgApi.organization.updateMember(member.userId, {
+          roles: member.roles,
+        });
+      }}
+      onSaved={navigateToList}
+    />
   );
 }
 

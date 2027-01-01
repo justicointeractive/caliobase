@@ -320,18 +320,27 @@ export interface UpdateImageDto {
 }
 
 export interface Example {
+  isPublished?: boolean;
+  startTime?: string | null;
+  handout?: ObjectStorageObject;
   imageId?: string;
   image?: Image;
   blocks?: object;
 }
 
 export interface CreateExampleDto {
+  isPublished?: boolean;
+  startTime?: string | null;
+  handout?: ObjectStorageObject;
   imageId?: string;
   image?: Image;
   blocks?: object;
 }
 
 export interface UpdateExampleDto {
+  isPublished?: boolean;
+  startTime?: string | null;
+  handout?: ObjectStorageObject;
   imageId?: string;
   image?: Image;
   blocks?: object;
@@ -1437,7 +1446,15 @@ export class Api<
         skip?: number;
         relations?: any[];
         orderBy?: number[];
-        select?: ('id' | 'name' | 'imageId' | 'blocks')[];
+        select?: (
+          | 'id'
+          | 'version'
+          | 'name'
+          | 'isPublished'
+          | 'startTime'
+          | 'imageId'
+          | 'blocks'
+        )[];
       },
       params: RequestParams = {}
     ) =>

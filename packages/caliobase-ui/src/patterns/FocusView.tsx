@@ -8,6 +8,8 @@ export function FocusView(props: {
   title: ReactNode;
   accessories?: ReactElement;
   buttons: (ReactElement | null)[];
+  /** A short result of the last action, which screen readers announce. */
+  status?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -17,7 +19,12 @@ export function FocusView(props: {
           <h3 className="text-sm font-light leading-tight text-gray-600">
             {props.preTitle}
           </h3>
-          <h2 className="text-2xl font-bold leading-tight">{props.title}</h2>
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <h2 className="text-2xl font-bold leading-tight">{props.title}</h2>
+            <div role="status" className="text-sm font-bold">
+              {props.status}
+            </div>
+          </div>
         </div>
         <div className="flex gap-2">
           {props.accessories}

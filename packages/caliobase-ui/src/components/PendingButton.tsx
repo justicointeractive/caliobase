@@ -40,6 +40,9 @@ export const PendingButton = (props: {
   const handlePendingClick = useCallback(
     async (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
+      if (isPending || result != null) {
+        return;
+      }
       try {
         setIsPending(true);
         await props.onClick(e);
@@ -52,7 +55,7 @@ export const PendingButton = (props: {
         setIsPending(false);
       }
     },
-    [props, setTemporaryStatus]
+    [isPending, props, result, setTemporaryStatus]
   );
 
   return (
@@ -65,7 +68,9 @@ export const PendingButton = (props: {
         result === 'cancel' && 'border-gray-600 bg-gray-600 text-white'
       )}
       onClick={handlePendingClick}
-      disabled={props.disabled || isPending || result != null}
+      disabled={props.disabled}
+      // A disabled button would lose the keyboard focus.
+      aria-disabled={isPending || result != null}
     >
       <div className={clsx(isPending || result ? 'opacity-10' : 'opacity-100')}>
         {props.children}

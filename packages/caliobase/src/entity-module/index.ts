@@ -8,4 +8,5 @@ export * from './createEntityModule';
 export * from './createEntityService';
 export * from './createFindManyQueryParamClass';
 export * from './decorators';
+export { getIfMatch, IfMatch } from './entityVersion';
 export * from './roles';

@@ -16,6 +16,7 @@ import {
 } from './ICaliobaseService';
 import { AccessPolicies } from './decorators/AccessPolicies.decorator';
 import { entityServiceQueryBuilder } from './entityServiceQueryBuilder';
+import { claimVersions, saveVersioned } from './entityVersion';
 import { getPolicyFromStatements } from './getPolicyFromStatements';
 import { EntityActions, Roles } from './roles';
 
@@ -129,11 +130,11 @@ export function createEntityService<
     async upsert(
       where: FindOptionsWhere<TEntity>,
       createDto: TUpdate,
-      { organization, user }: ICaliobaseServiceOptions
+      { organization, user, ifMatch }: ICaliobaseServiceOptions
     ) {
       const policy = getUserPolicy('update', user, organization);
 
-      return await this.dataSource.transaction(async (manager) => {
+      return await saveVersioned(this.dataSource, ifMatch, async (manager) => {
         const found = await entityServiceQueryBuilder(
           entityType,
           manager,
@@ -144,6 +145,15 @@ export function createEntityService<
             aclAccessLevels: Roles.fromMiniumLevel('writer'),
           }
         ).getOne();
+        const stale = await claimVersions(
+          manager,
+          entityType,
+          found ? [found] : [],
+          ifMatch
+        );
+        if (stale) {
+          return stale;
+        }
         if (found) {
           Object.assign(found, createDto);
           return await manager
@@ -162,11 +172,11 @@ export function createEntityService<
     async update(
       where: FindOptionsWhere<TEntity>,
       updateDto: TUpdate,
-      { organization, user }: ICaliobaseServiceOptions
+      { organization, user, ifMatch }: ICaliobaseServiceOptions
     ) {
       const policy = getUserPolicy('update', user, organization);
 
-      return await this.dataSource.transaction(async (manager) => {
+      return await saveVersioned(this.dataSource, ifMatch, async (manager) => {
         const allFound = await entityServiceQueryBuilder(
           entityType,
           manager,
@@ -177,6 +187,15 @@ export function createEntityService<
             aclAccessLevels: Roles.fromMiniumLevel('writer'),
           }
         ).getMany();
+        const stale = await claimVersions(
+          manager,
+          entityType,
+          allFound,
+          ifMatch
+        );
+        if (stale) {
+          return stale;
+        }
         for (const found of allFound) {
           Object.assign(found, updateDto);
           await manager

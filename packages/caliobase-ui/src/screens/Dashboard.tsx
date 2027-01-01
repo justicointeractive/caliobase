@@ -11,7 +11,7 @@ import { Suspense, useCallback, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { Branding } from '../components/Branding';
 import { PartialComponentApplication } from '../components/PartialComponentApplication';
-import { useApiContext } from '../context';
+import { useApiContext, useLeave } from '../context';
 import { useUserContext } from '../context/UserContext';
 import { FullHeightLoader } from './FullScreenLoader';
 import { MenuNavLink, MenuNavLinkPropsInput } from './MenuNavLink';
@@ -22,6 +22,7 @@ export function Dashboard(props: { appMenuItems: MenuNavLinkPropsInput[] }) {
   return (
     <div className="flex min-h-screen bg-gray-200 lg:h-screen">
       <MenuTriggerButton
+        aria-label="Open menu"
         className="fixed left-3 top-5 z-10 lg:hidden"
         onClick={() => setOffcanvasOpen(true)}
       >
@@ -29,6 +30,7 @@ export function Dashboard(props: { appMenuItems: MenuNavLinkPropsInput[] }) {
       </MenuTriggerButton>
       {offcanvasOpen && (
         <button
+          aria-label="Close menu"
           className="absolute inset-0 z-10 bg-gray-600/10"
           onClick={() => setOffcanvasOpen(false)}
         ></button>
@@ -76,20 +78,23 @@ function MenuContent(props: {
   const { caliobaseUiConfiguration } = useApiContext();
   const { setAccessToken, user } = useUserContext();
 
+  const leave = useLeave();
+
   const onLogout = useCallback(() => {
-    setAccessToken(null);
-  }, [setAccessToken]);
+    leave(() => setAccessToken(null));
+  }, [leave, setAccessToken]);
 
   return (
     <>
       <div className="flex h-[50px] items-center gap-3 border-b p-3 text-sm font-bold">
         <MenuTriggerButton
+          aria-label="Close menu"
           className="lg:hidden"
           onClick={() => props.onCloseMenu()}
         >
           <FontAwesomeIcon icon={faClose} />
         </MenuTriggerButton>
-        <NavLink to="/">
+        <NavLink to="/" aria-label="Home">
           {/* TODO: how to select between organizations and create new ones? */}
           <Branding className="max-h-[3em] max-w-[12em] object-contain" />
         </NavLink>
@@ -141,14 +146,18 @@ function MenuContent(props: {
         />
       </div>
       <div>
-        <div className="p-1 px-3 text-xs text-gray-400">
+        <div className="p-1 px-3 text-xs text-gray-600">
           Powered by Caliobase
         </div>
         <div className="flex items-center border-t text-left font-bold">
           <div className="flex-1 overflow-hidden overflow-ellipsis whitespace-nowrap p-3 ">
             {user?.user.email}
           </div>
-          <button className="p-3 hover:bg-gray-100" onClick={onLogout}>
+          <button
+            aria-label="Sign out"
+            className="p-3 hover:bg-gray-100"
+            onClick={onLogout}
+          >
             <FontAwesomeIcon icon={faRightFromBracket} />
           </button>
         </div>

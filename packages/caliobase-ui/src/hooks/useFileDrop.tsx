@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useState,
 } from 'react';
+import { acceptsFile } from '../lib/acceptsFile';
 
 export function useFileDrop({
   acceptTypes,
@@ -33,7 +34,7 @@ export function useFileDrop({
     async (e) => {
       e.preventDefault();
 
-      const files = await getFilesFromDrop(e, mimeToRegex(acceptTypes));
+      const files = await getFilesFromDrop(e, acceptTypes);
       onChange(files);
 
       setDragOver(false);
@@ -60,7 +61,7 @@ export function useFileDrop({
   };
 }
 
-async function getFilesFromDrop(e: React.DragEvent, acceptType: RegExp) {
+async function getFilesFromDrop(e: React.DragEvent, acceptTypes: string) {
   const files: File[] = [];
 
   await addFilesRecursive(
@@ -70,14 +71,7 @@ async function getFilesFromDrop(e: React.DragEvent, acceptType: RegExp) {
     files
   );
 
-  return files.filter(nonNull).filter((file) => acceptType.test(file.type));
-}
-
-function mimeToRegex(type: string) {
-  return new RegExp(
-    `^${type.split('/').join('\\/').split('*').join('.*')}$`,
-    'i'
-  );
+  return files.filter(nonNull).filter((file) => acceptsFile(file, acceptTypes));
 }
 
 async function addFilesRecursive(items: FileSystemEntry[], files: File[]) {

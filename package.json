@@ -7,6 +7,7 @@
     "prepare": "husky install",
     "lint": "nx run-many --all --target=lint --parallel=1 --output-style=stream",
     "test": "nx run-many --all --target=test --parallel=1 --output-style=stream",
+    "e2e": "nx e2e examples-cms-e2e",
     "build": "nx run-many --all --target=build --parallel=1 --output-style=stream",
     "version": "nx run-many --all --target=version --parallel=1 --output-style=stream",
     "release": "tsx tools/scripts/release.ts",
@@ -89,6 +90,7 @@
     "yaml": "^2.1.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@babel/core": "^7.14.5",
     "@babel/preset-react": "^7.14.5",
     "@commitlint/cli": "^17.0.0",
@@ -109,6 +111,7 @@
     "@nx/web": "21.2.3",
     "@nx/webpack": "21.2.3",
     "@nx/workspace": "21.2.3",
+    "@playwright/test": "^1.66.1",
     "@pmmmwh/react-refresh-webpack-plugin": "^0.5.7",
     "@svgr/webpack": "^6.1.2",
     "@swc-node/register": "1.9.2",

@@ -20,6 +20,8 @@ type BaseSelectInputProps<T> = {
   options: Record<string, T> | ArrayLike<T> | null;
   renderOption?: (value: T) => ReactNode;
   label?: string;
+  isValid?: boolean;
+  describedBy?: string;
   readOnly?: boolean;
   valueKey?: (value: T) => Key;
   query?: string;
@@ -59,7 +61,11 @@ export function SelectInput<T>({
   const values = props.options && Object.values(props.options ?? {});
 
   return (
-    <LabeledInput value={props.value} label={props.label}>
+    <LabeledInput
+      value={props.value}
+      label={props.label}
+      isValid={props.isValid}
+    >
       <Wrapper
         value={props.value as any}
         onChange={(value: any) => {
@@ -90,13 +96,15 @@ export function SelectInput<T>({
           strategy="fixed"
         >
           <Wrapper.Button
+            aria-describedby={props.describedBy}
             className={({ open }) =>
               clsx(
                 'flex min-w-[16rem] items-center gap-2 px-2 text-left transition-all'
               )
             }
           >
-            <div className={clsx('flex-1', props.label ? 'pt-4 pb-1' : 'py-1')}>
+            <div className={clsx('flex-1', props.label ? 'pb-1 pt-4' : 'py-1')}>
+              {props.label && <span className="sr-only">{props.label}: </span>}
               {props.multiple ? (
                 <div className="flex flex-wrap gap-x-2 gap-y-1">
                   {props.value.map((value) => (
@@ -161,7 +169,7 @@ export function SelectInput<T>({
                   value={value}
                   className={({ active }) =>
                     clsx(
-                      'flex cursor-pointer items-center gap-2 rounded py-1 px-2 text-left',
+                      'flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-left',
                       active ? 'bg-indigo-700 text-indigo-50' : 'text-gray-600'
                     )
                   }
@@ -198,7 +206,7 @@ export function SelectInput<T>({
                       value={() => props.onCreateFromQuery?.(props.query ?? '')}
                       className={({ active }) =>
                         clsx(
-                          'cursor-pointer rounded py-1 px-2',
+                          'cursor-pointer rounded px-2 py-1',
                           'flex items-center gap-2 text-left',
                           active
                             ? 'bg-indigo-700 text-indigo-50'

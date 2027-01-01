@@ -7,6 +7,7 @@ export * from './clsxo';
 export * from './commonFields';
 export * from './createInstanceFromFields';
 export * from './ensureArray';
+export { FieldSaveError } from './saveProblem';
 export * from './formatDateTimeLocal';
 export * from './ICaliobaseApi';
 export * from './loadImage';

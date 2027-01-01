@@ -1,13 +1,19 @@
 import Attaches from '@editorjs/attaches';
-import EditorJS, { type EditorConfig, type OutputData } from '@editorjs/editorjs';
+import EditorJS, {
+  type EditorConfig,
+  type OutputData,
+} from '@editorjs/editorjs';
 import Header from '@editorjs/header';
 import Image from '@editorjs/image';
 import List from '@editorjs/list';
+import { isEqual } from 'lodash';
 import { useEffect, useRef, useState } from 'react';
 import { useLatestValueRef } from 'use-async-effect-state';
 import { useApiContext, useUserContext } from '../../context';
 import { ContentField } from '../../lib';
 import { assert } from '../../lib/assert';
+import { getEditorJsContent } from '../../lib/editorJsContent';
+import { ignoreOutsideKeys } from '../../lib/ignoreOutsideKeys';
 import { LabeledInput } from '../LabeledInput';
 import { useFormContext } from './FormContext';
 
@@ -132,6 +138,7 @@ function EditorJs({
     if (holder) {
       const el = document.createElement('div');
       holder.appendChild(el);
+
       const editor = new EditorJS({
         data: initialValueRef.current,
         defaultBlock,
@@ -157,20 +164,59 @@ function EditorJs({
           },
         }),
         tunes,
+        onReady: () => {
+          readBlocks()
+            .then((blocks) => {
+              savedBlocks = blocks;
+            })
+            .catch((err) => console.error(err));
+        },
         onChange: () => {
           setHasBlocks(editor.blocks.getBlocksCount() > 0);
+          readBlocks()
+            .then((blocks) => {
+              currentBlocks = blocks;
+              isTyping = false;
+            })
+            .catch((err) => console.error(err));
         },
       });
+
+      // Editor.js reports changes after a pause, so typing counts right away.
+      let isTyping = false;
+      let savedBlocks: unknown;
+      let currentBlocks: unknown;
+      let blocksBeingSaved: unknown;
+
+      const readBlocks = async () =>
+        getEditorJsContent(await editor.saver.save());
+
+      el.addEventListener('input', () => {
+        isTyping = true;
+      });
+
+      const stopIgnoringKeys = ignoreOutsideKeys(el, editor.isReady);
 
       const removeFormControl = formContext.addFormControl({
         field,
         onBeforeSave: async (item, f) => {
+          await editor.isReady;
           const savedValue = await editor.saver.save();
+          currentBlocks = getEditorJsContent(savedValue);
+          blocksBeingSaved = currentBlocks;
+          isTyping = false;
           return { ...item, [f.property]: savedValue };
+        },
+        hasChanges: () =>
+          isTyping ||
+          (currentBlocks != null && !isEqual(currentBlocks, savedBlocks)),
+        onSaved: () => {
+          savedBlocks = blocksBeingSaved;
         },
       });
 
       return () => {
+        stopIgnoringKeys();
         removeFormControl();
         editor.isReady
           .then(() => {
@@ -202,7 +248,7 @@ function EditorJs({
     >
       {/* this wrapper div is not only to add padding but also to preserve the full-width-ness inside 
           the grid that we lose with the max-w-none that follows it */}
-      <div className="pt-3">
+      <div className="px-2 pt-3">
         <div className="prose relative mx-auto max-w-none">
           <div ref={setHolder}></div>
         </div>

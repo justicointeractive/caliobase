@@ -10,7 +10,7 @@ export const SelectValueEditor: DetailEditorComponent<
     renderOption?: (value?: string) => ReactNode;
     valueKey?: (value?: string) => string;
   }
-> = ({ value, field, onChange, options }) => (
+> = ({ value, field, isValid, describedBy, onChange, options }) => (
   <SelectInput
     label={field.label}
     value={value}
@@ -18,5 +18,7 @@ export const SelectValueEditor: DetailEditorComponent<
     onChange={onChange}
     renderOption={options?.renderOption}
     readOnly={field.readOnly}
+    isValid={isValid}
+    describedBy={describedBy}
   />
 );
