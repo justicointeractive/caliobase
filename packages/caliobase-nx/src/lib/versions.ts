@@ -10,10 +10,11 @@ import { pick } from 'lodash';
 import { subset, valid, validRange } from 'semver';
 
 /**
- * This package's own pins. What is installed nearby may be another version,
- * such as the NestJS that Nx adds.
+ * The versions a new site gets. They are devDependencies, so the release checks
+ * keep them current but npm doesn't install a second NestJS with this package.
+ * Read from here because what is installed nearby may be another version.
  */
-const { dependencies: pinned }: { dependencies: Record<string, string> } =
+const { devDependencies: pinned }: { devDependencies: Record<string, string> } =
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   require('../../package.json');
 
@@ -33,10 +34,10 @@ export const versions = {
   '@nestjs/schematics': '~11.0.5',
   '@nestjs/typeorm': '^10.0.2',
   '@aws-sdk/client-sesv2': '^3.1000.0',
-  // Caliobase loads these, but only as peer dependencies of its own packages,
-  // and Nx installs without peer dependencies.
-  mjml: '^4.18.0',
-  passport: '^0.7.0',
+  // Peer dependencies of the API. Nx installs without adding missing ones.
+  'class-transformer': '^0.5.1',
+  'class-validator': '^0.14.4',
+  react: '^18.2.0',
   'react-dom': '^18.2.0',
   pg: '^8.7.3',
   typeorm: '^0.3.31',

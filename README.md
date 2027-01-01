@@ -112,6 +112,47 @@ Use `@caliobase/cli <path-to-content-client> command [args...]` for scriptable
 access to a downstream app's generated content client. The CLI can list generated
 methods, call methods with JSON arguments, log in, and exchange machine tokens.
 
+### Upgrading a site to API 0.8.0 and admin 0.4.0
+
+A site and Caliobase have to load the same copy of some packages. These are now
+peer dependencies, so the site's `package.json` decides the version. npm adds any
+that are missing, and stops with a message that names the package when a range
+doesn't fit. Before, it could install a second copy without saying so.
+
+1. List the ones your own code uses, with these versions or later ones in range:
+
+   | For the API                                                  | Version                        |
+   | ------------------------------------------------------------ | ------------------------------ |
+   | `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express` | `^10.4.22`                     |
+   | `@nestjs/swagger`                                            | `^7.4.2`                       |
+   | `@nestjs/typeorm`                                            | `^10.0.2`                      |
+   | `typeorm`                                                    | `^0.3.31`                      |
+   | `class-validator`                                            | `^0.14.4`                      |
+   | `class-transformer`                                          | `^0.5.1`                       |
+   | `reflect-metadata`                                           | `^0.1.13` or `^0.2.0`          |
+   | `rxjs`                                                       | `^7.2.0`                       |
+   | `react`, `react-dom`                                         | `^18.2.0`, which render emails |
+
+   | For the admin        | Version   |
+   | -------------------- | --------- |
+   | `react`, `react-dom` | `^18.2.0` |
+   | `react-router-dom`   | `^7.18.3` |
+
+   A site that lists `react-router` itself needs `^7.18.3` of that too.
+
+2. With `legacy-peer-deps`, npm doesn't add missing peer dependencies, so list
+   all of them. Nx's generators install this way.
+3. Add `@types/react` `^18` if TypeScript checks your packages' type files
+   (`skipLibCheck` is off).
+4. List any package your code imports but got only through Caliobase.
+   `@nestjs/testing`, `@aws-sdk/types` and, from the generators, `semver`, NestJS
+   and Caliobase itself are no longer installed for you.
+5. Update Nodemailer and add the security overrides, as described below.
+
+`npm ls react typeorm @nestjs/common` should then show one version of each.
+
+`@caliobase/caliobase-cdk` needs `aws-cdk-lib` and `constructs` from the site.
+
 ### Nodemailer
 
 A site passes its own mail transport to Caliobase, so it installs and updates

@@ -10,6 +10,7 @@ import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
 import { sign, verify } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
+import { subset } from 'semver';
 import { expectDependenciesMatch } from '../../test-utils/expectDependenciesMatch';
 import { expectSnapshot } from '../../test-utils/expectSnapshot';
 import { apiOverrides, versions } from '../../lib/versions';
@@ -53,6 +54,26 @@ describe('api generator', () => {
       expect(dependencies[`@nestjs/${name}`]).toMatch(/^10\./);
     }
     expect(devDependencies['@nestjs/testing']).toMatch(/^10\./);
+  });
+
+  it('lists everything that the API needs from a site', async () => {
+    await generator(appTree, options);
+    const { dependencies } = readJson(appTree, 'package.json');
+    const { peerDependencies, peerDependenciesMeta } = JSON.parse(
+      readFileSync(
+        join(workspaceRoot, 'packages/caliobase/package.json'),
+        'utf8'
+      )
+    );
+    for (const [name, needed] of Object.entries<string>(peerDependencies)) {
+      if (!peerDependenciesMeta[name]?.optional) {
+        expect([name, dependencies[name]]).toEqual([name, expect.any(String)]);
+        expect([name, subset(dependencies[name], needed)]).toEqual([
+          name,
+          true,
+        ]);
+      }
+    }
   });
 
   it('adds the overrides that the README lists', async () => {

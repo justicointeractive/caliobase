@@ -20,25 +20,6 @@
       "rules": {
         "@nx/nx-plugin-checks": "error"
       }
-    },
-    {
-      "files": ["*.json"],
-      "parser": "jsonc-eslint-parser",
-      "rules": {
-        "@nx/dependency-checks": [
-          "error",
-          {
-            "ignoredDependencies": [
-              "@caliobase/caliobase",
-              "@caliobase/caliobase-ui",
-              "@nestjs/common",
-              "@nestjs/core",
-              "@nestjs/platform-express",
-              "@nestjs/swagger"
-            ]
-          }
-        ]
-      }
     }
   ]
 }

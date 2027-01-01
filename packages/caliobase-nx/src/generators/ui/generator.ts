@@ -11,7 +11,6 @@ import {
   runTasksInSerial,
   Tree,
 } from '@nx/devkit';
-import { Linter } from '@nx/eslint';
 import { applicationGenerator } from '@nx/react';
 import * as path from 'path';
 import { modifyProjectConfiguration } from '../../lib/modifyProjectConfiguration';
@@ -98,7 +97,7 @@ export default async function (tree: Tree, options: UiGeneratorSchema) {
     // Nx asks about these in a terminal when they aren't set.
     bundler: 'webpack',
     routing: false,
-    linter: Linter.EsLint,
+    linter: 'eslint',
     unitTestRunner: 'jest',
     skipFormat: true,
     style: 'css',

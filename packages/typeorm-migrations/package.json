@@ -5,8 +5,11 @@
     "@sqltools/formatter": "1.2.5",
     "circumspect": "^0.1.1",
     "lodash": "^4.18.1",
-    "typeorm": "^0.3.31",
+    "tslib": "^2.3.0",
     "yaml": "^2.1.1"
+  },
+  "peerDependencies": {
+    "typeorm": "^0.3.31"
   },
   "repository": {
     "type": "git",
