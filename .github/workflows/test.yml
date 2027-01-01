@@ -9,6 +9,8 @@ on:
 
 jobs:
   test:
+    # Branch protection requires a check named exactly "test".
+    name: ${{ matrix.node-version == '20' && 'test' || format('test (Node {0})', matrix.node-version) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
