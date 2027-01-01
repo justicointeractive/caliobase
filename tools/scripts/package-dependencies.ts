@@ -21,6 +21,12 @@ const shared = [
   'typeorm',
 ];
 
+/** Needed by a package's tools while they run, so its own files don't name it. */
+const indirect: Record<string, string[]> = {
+  // Nx's generators fail with TypeScript 7, which npm would otherwise pick.
+  '@caliobase/caliobase-nx': ['typescript'],
+};
+
 type Installed = Manifest & {
   types?: string;
   typings?: string;
@@ -142,7 +148,11 @@ export function checkPackageDependencies(
     }
   }
   for (const name of Object.keys(declared)) {
-    if (!used.has(name) && !neededByOthers.has(name)) {
+    if (
+      !used.has(name) &&
+      !neededByOthers.has(name) &&
+      !indirect[manifest.name]?.includes(name)
+    ) {
       problems.push(`declares ${name} but does not use it`);
     }
   }
