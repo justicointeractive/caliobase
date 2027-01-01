@@ -14,7 +14,7 @@ export function FocusView(props: {
 }) {
   return (
     <div className="container mx-auto flex flex-col gap-3">
-      <div className="sticky top-0 flex items-end gap-3 bg-gray-100 p-3 pl-14 md:pl-6 lg:pl-3">
+      <div className="sticky top-0 z-[1] flex flex-wrap items-end gap-3 bg-gray-100 p-3 pl-14 md:flex-nowrap md:pl-6 lg:pl-3">
         <div className="flex-1">
           <h3 className="text-sm font-light leading-tight text-gray-600">
             {props.preTitle}
@@ -26,7 +26,7 @@ export function FocusView(props: {
             </div>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 md:flex-nowrap">
           {props.accessories}
           {props.buttons.filter(nonNull).map((el, i) =>
             cloneElement(el, {

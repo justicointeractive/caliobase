@@ -19,7 +19,7 @@ export function Pagination<T>({
   const totalPages = Math.ceil((list?.count ?? 0) / itemsPerPage);
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
       <div className="text-sm text-gray-600">
         <SelectInput
           value={itemsPerPage}
@@ -32,17 +32,19 @@ export function Pagination<T>({
           )}
         />
       </div>
-      <div className="ml-auto text-sm text-gray-500">
+      <div className="text-sm text-gray-500 md:ml-auto">
         {list.count} total items
       </div>
-      <div className="flex items-stretch">
+      <div className="ml-auto flex items-stretch md:ml-0">
         <PaginationButton
+          aria-label="First page"
           onClick={() => onCurrentPageChange(0)}
           disabled={currentPage === 0}
         >
           &laquo;
         </PaginationButton>
         <PaginationButton
+          aria-label="Previous page"
           onClick={() => onCurrentPageChange(currentPage - 1)}
           disabled={currentPage === 0}
         >
@@ -52,12 +54,14 @@ export function Pagination<T>({
           Page {currentPage + 1} of {totalPages}
         </div>
         <PaginationButton
+          aria-label="Next page"
           onClick={() => onCurrentPageChange(currentPage + 1)}
           disabled={currentPage >= totalPages - 1}
         >
           &rsaquo;
         </PaginationButton>
         <PaginationButton
+          aria-label="Last page"
           onClick={() => onCurrentPageChange(totalPages - 1)}
           disabled={currentPage >= totalPages - 1}
         >
@@ -73,7 +77,7 @@ const PaginationButton: PartialComponentApplication<'button'> = ({
   ...props
 }) => (
   <button
-    className="-mr-px border px-2 py-1 text-indigo-900 first:rounded-l last:rounded-r enabled:hover:bg-gray-100 disabled:text-gray-300"
+    className="-mr-px border px-3 py-2 text-indigo-900 first:rounded-l last:rounded-r enabled:hover:bg-gray-100 disabled:text-gray-300 md:px-2 md:py-1"
     {...props}
   >
     <div className="-mt-[0.125em]">{children}</div>

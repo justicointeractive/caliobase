@@ -2,8 +2,17 @@ import { faCircleCheck } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import clsx from 'clsx';
 import { get, omit } from 'lodash';
-import { ReactElement, ReactNode, useRef, useState } from 'react';
-import { FormContextProvider } from '../components/data/FormContext';
+import {
+  ReactElement,
+  ReactNode,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import {
+  FormContextProvider,
+  FormContextValue,
+} from '../components/data/FormContext';
 import { ItemView } from '../components/data/ItemView';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { PendingButton } from '../components/PendingButton';
@@ -217,13 +226,11 @@ export function RecordEditor<T extends { id?: string }>(
                       >
                         Open the latest version in a new tab
                       </a>
-                      <button
-                        type="button"
-                        className={actionClassName}
+                      <ShowLatestButton
+                        formContext={formContext}
+                        hasChanges={hasChanges}
                         onClick={onShowLatest}
-                      >
-                        Discard my changes and load it here
-                      </button>
+                      />
                     </div>
                   )}
                 </RecordProblemSummary>
@@ -271,6 +278,24 @@ const actionClassName = clsx(
   'rounded border border-gray-500 bg-white px-3 py-2 text-sm font-bold text-gray-800',
   focusRing
 );
+
+/** Mentions changes only while there are some to lose. */
+function ShowLatestButton(props: {
+  formContext: FormContextValue;
+  hasChanges: () => boolean;
+  onClick?: () => void;
+}) {
+  const hasChanges = useSyncExternalStore(
+    props.formContext.subscribe,
+    props.hasChanges
+  );
+
+  return (
+    <button type="button" className={actionClassName} onClick={props.onClick}>
+      {hasChanges ? 'Discard my changes and load it here' : 'Load it here'}
+    </button>
+  );
+}
 
 function UnsavedChangesWatcher(props: { hasChanges: () => boolean }) {
   useUnsavedChanges(props.hasChanges);

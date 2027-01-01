@@ -12,14 +12,31 @@ export type FormControl = {
 
 export class FormContextValue {
   private readonly controls = new Set<FormControl>();
+  private readonly listeners = new Set<() => void>();
   private isDiscarded = false;
 
   addFormControl(control: FormControl) {
     this.controls.add(control);
+    this.notifyChanged();
 
     return () => {
       this.controls.delete(control);
+      this.notifyChanged();
     };
+  }
+
+  /** Runs `listener` whenever the answer of `hasChanges` may be different. */
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /** A control calls this when its own `hasChanges` may be different. */
+  notifyChanged() {
+    this.listeners.forEach((listener) => listener());
   }
 
   hasChanges() {

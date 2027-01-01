@@ -32,7 +32,7 @@ export function ItemView<T extends { id?: string | number }>({
           : 'grid-cols-1'
       )}
     >
-      <div className="grid content-start gap-3 rounded bg-gray-50 p-3 shadow-lg">
+      <div className="grid grid-cols-1 content-start gap-3 rounded bg-gray-50 p-3 shadow-lg">
         <Fieldset
           item={itemState}
           fields={mainColumnFields ?? []}
@@ -41,7 +41,7 @@ export function ItemView<T extends { id?: string | number }>({
         />
       </div>
       {metaColumnFields && (
-        <div className="grid content-start gap-3 pt-3">
+        <div className="grid grid-cols-1 content-start gap-3 pt-3">
           <Fieldset
             item={itemState}
             fields={metaColumnFields}

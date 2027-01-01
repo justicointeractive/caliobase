@@ -230,7 +230,7 @@ export class CaliobaseUiConfiguration<TApi extends ICaliobaseApi> {
       case 'organization-member': // list organization users
         return [
           ...prefixFieldProperties(
-            [userEmailField, ...prefixedUserProfileFields],
+            [userEmailField, ...showFirstOnPhone(prefixedUserProfileFields)],
             'user'
           ),
           rolesField,
@@ -249,6 +249,15 @@ export class CaliobaseUiConfiguration<TApi extends ICaliobaseApi> {
         return [...organizationProfileFields];
     }
   }
+}
+
+/** Roles always show on a phone, so names need to ask for their place too. */
+function showFirstOnPhone(fields: ContentField[]): ContentField[] {
+  return fields.map((field, index) =>
+    field.tableCell && index < 2
+      ? { ...field, tableCell: { onPhone: 'detail', ...field.tableCell } }
+      : field
+  );
 }
 
 function prefixFieldProperties(

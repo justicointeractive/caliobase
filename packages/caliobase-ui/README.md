@@ -57,6 +57,35 @@ so say why something failed elsewhere on the page.
 `ConfirmButton` asks before it deletes. Its dialog stays open until
 `onConfirmedClick` has finished, and `onFailed` receives the error if it fails.
 
+## Lists on a phone
+
+Below 768 pixels, a list shows each record as a card with its name and one or two
+details, and the whole card opens the record. Wider screens show the table, with
+the `tableCell.width` of each column.
+
+This needs no configuration. The first column becomes the name and the next two
+become the details. Ids, pictures from `ImageTableCell` and fields edited with
+`SlugValueEditor` are passed over. To choose for yourself, set
+`tableCell.onPhone`:
+
+```tsx
+{
+  label: 'Date',
+  property: 'startsOn',
+  defaultValue: () => null,
+  tableCell: { component: LocaleDateTableCell, onPhone: 'detail' },
+}
+```
+
+| `onPhone`  | On a phone                                                    |
+| ---------- | ------------------------------------------------------------- |
+| `'name'`   | The card's title                                              |
+| `'detail'` | A labeled line below it. Only the fields you mark are details |
+| `'hidden'` | Not shown                                                     |
+
+A card uses the same `tableCell.component` as the table, in a narrower space. Long
+names wrap to three lines.
+
 ## Fields for yes or no, a time and a file
 
 ```tsx

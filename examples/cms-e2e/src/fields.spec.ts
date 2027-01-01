@@ -48,7 +48,10 @@ test('saves yes or no, a time and a file', async ({
   expect((await api.read(id))?.handout?.key).toMatch(/Menu 2\.pdf$/);
 
   await editScreen.page.goto('/content-editor/example');
-  const row = editScreen.page.getByRole('row', { name });
+  const row = editScreen.page
+    .getByRole('row')
+    .or(editScreen.page.getByRole('listitem'))
+    .filter({ hasText: name });
   await expect(row).toContainText('Yes');
   await expect(row).toContainText('6:30 PM');
 

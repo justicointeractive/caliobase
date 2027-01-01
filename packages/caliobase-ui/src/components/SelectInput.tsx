@@ -136,7 +136,7 @@ export function SelectInput<T>({
 
           <Wrapper.Options
             as="div"
-            className="z-10 flex max-h-[22rem] min-w-[16rem] flex-col overflow-hidden rounded border border-gray-300 bg-gray-100 shadow-lg"
+            className="z-10 flex max-h-[22rem] min-w-[16rem] max-w-[calc(100vw-4rem)] flex-col overflow-hidden rounded border border-gray-300 bg-gray-100 shadow-lg"
           >
             {props.onQuery && (
               <div className={clsx('flex items-center gap-2 bg-gray-200 px-2')}>

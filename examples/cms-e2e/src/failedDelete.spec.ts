@@ -187,9 +187,20 @@ test('does not delete what someone else just changed', async ({
   await expect(editScreen.deleteDialog).toBeHidden();
   expect(await api.read(id)).not.toBeNull();
 
-  await editScreen.problem
-    .getByRole('button', { name: /load it here/ })
-    .click();
+  // Nothing was typed, so there are no changes to discard.
+  const load = editScreen.problem.getByRole('button', {
+    name: /load it here/i,
+  });
+  await expect(load).toHaveText('Load it here');
+  await editScreen.name.fill('Spring bake sale');
+  await expect(load).toHaveText('Discard my changes and load it here');
+  await editScreen.name.fill('Bake sale');
+  await expect(load).toHaveText('Load it here');
+  await editScreen.content.first().click();
+  await editScreen.page.keyboard.type('Cookies');
+  await expect(load).toHaveText('Discard my changes and load it here');
+
+  await load.click();
   await expect(editScreen.name).toHaveValue('Bake sale, now in May');
   await editScreen.delete();
   await expect(editScreen.page).toHaveURL(listUrl);

@@ -99,7 +99,11 @@ export class EditScreen {
 
   async openFromList(name: string) {
     await this.page.goto('/content-editor/example');
-    await this.page.getByRole('cell', { name, exact: true }).click();
+    // A list is a table on a computer and cards on a phone.
+    await this.page
+      .getByRole('cell', { name, exact: true })
+      .or(this.page.getByRole('button', { name, exact: true }))
+      .click();
     await this.name.waitFor();
     await this.content.first().waitFor();
   }

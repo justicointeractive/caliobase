@@ -3,18 +3,28 @@ import {
   faPencil,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { get } from 'lodash';
-import { createElement } from 'react';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { ContentField } from '../../lib';
-import { asserted } from '../../lib/assert';
 import { PartialComponentApplication } from '../PartialComponentApplication';
+import { ContentCardList } from './ContentCardList';
+import { TableCell } from './TableCell';
 
+/** Below Tailwind's `md` width, which the pages around a list switch at too. */
+const phoneQuery = '(max-width: 767.98px)';
+
+/** Lists records: in a table on a computer, and as cards on a phone. */
 export function ContentTable<T extends { id: string }>(props: {
   items: T[];
   fields: ContentField<string, any, any>[];
   onEditItem: (item: T) => void;
   onViewItem?: (item: T) => void;
 }) {
+  const isPhone = useMediaQuery(phoneQuery);
+
+  if (isPhone) {
+    return <ContentCardList {...props} />;
+  }
+
   const fieldsWithTableCells = props.fields.filter(
     (field) => field.tableCell?.component != null
   );
@@ -47,12 +57,7 @@ export function ContentTable<T extends { id: string }>(props: {
             >
               {fieldsWithTableCells.map((field) => (
                 <td key={field.property} className="p-3 py-1">
-                  {createElement(asserted(field.tableCell?.component), {
-                    value: get(item, field.property),
-                    field,
-                    item,
-                    options: field.tableCell?.options ?? {},
-                  })}
+                  <TableCell field={field} item={item} />
                 </td>
               ))}
               <td className="flex items-center justify-end opacity-0 group-hover:opacity-100">
@@ -90,7 +95,7 @@ const ActionButton: PartialComponentApplication<'button'> = ({
 }) => (
   <button
     {...props}
-    className={`rounded py-1 px-2 opacity-80 hover:bg-indigo-200`}
+    className={`rounded px-2 py-1 opacity-80 hover:bg-indigo-200`}
   >
     {children}
   </button>

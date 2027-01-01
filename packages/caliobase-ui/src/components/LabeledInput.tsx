@@ -27,7 +27,7 @@ export function LabeledInput<TValue>({
   return (
     <div
       className={clsxo(
-        'group relative grid',
+        'group relative grid grid-cols-1',
         !isValid
           ? 'border-red-500 [--bg:theme(colors.red.50)] [--ring:theme(colors.red.500)]'
           : !isEditable
@@ -41,7 +41,7 @@ export function LabeledInput<TValue>({
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
     >
-      <div className="relative grid">{children}</div>
+      <div className="relative grid grid-cols-1">{children}</div>
       <label
         htmlFor={inputId}
         className={clsx(

@@ -17,6 +17,11 @@ export function ListView() {
 
   assert(contentType);
 
+  // Each list starts on its own first page.
+  return <ContentTypeList key={contentType} contentType={contentType} />;
+}
+
+function ContentTypeList({ contentType }: { contentType: string }) {
   const navigate = useNavigate();
 
   const {

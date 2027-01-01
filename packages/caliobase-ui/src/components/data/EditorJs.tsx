@@ -177,6 +177,7 @@ function EditorJs({
             .then((blocks) => {
               currentBlocks = blocks;
               isTyping = false;
+              formContext.notifyChanged();
             })
             .catch((err) => console.error(err));
         },
@@ -193,6 +194,7 @@ function EditorJs({
 
       el.addEventListener('input', () => {
         isTyping = true;
+        formContext.notifyChanged();
       });
 
       const stopIgnoringKeys = ignoreOutsideKeys(el, editor.isReady);
