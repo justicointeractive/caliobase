@@ -114,11 +114,11 @@ methods, call methods with JSON arguments, log in, and exchange machine tokens.
 ### Upgrading a site to API 0.8.0 and admin 0.4.0
 
 A site and Caliobase have to load the same copy of some packages. These are now
-peer dependencies, so the site's `package.json` decides the version. npm adds any
-that are missing, and stops with a message that names the package when a range
-doesn't fit. Before, it could install a second copy without saying so.
+peer dependencies, so the site's `package.json` decides the version. npm stops
+with a message that names the package when a range doesn't fit. Before, it could
+install a second copy without saying so.
 
-1. List the ones your own code uses, with these versions or later ones in range:
+1. List all of these, with the version shown or a later one in its range:
 
    | For the API                                                  | Version                        |
    | ------------------------------------------------------------ | ------------------------------ |
@@ -139,14 +139,16 @@ doesn't fit. Before, it could install a second copy without saying so.
 
    A site that lists `react-router` itself needs `^7.18.3` of that too.
 
-2. With `legacy-peer-deps`, npm doesn't add missing peer dependencies, so list
-   all of them. Nx's generators install this way.
-3. Add `@types/react` `^18` if TypeScript checks your packages' type files
+   npm can add missing ones by itself, but not with `legacy-peer-deps`, and not
+   reliably in a project that has `overrides`.
+
+2. Add `@types/react` `^18` if TypeScript checks your packages' type files
    (`skipLibCheck` is off).
-4. List any package your code imports but got only through Caliobase.
+3. List any package your code imports but got only through Caliobase.
    `@nestjs/testing`, `@aws-sdk/types` and, from the generators, `semver`, NestJS
    and Caliobase itself are no longer installed for you.
-5. Update Nodemailer and add the security overrides, as described below.
+4. Update Nodemailer and add the overrides, as described below.
+5. Run `npm install` and keep your `package-lock.json`.
 
 `npm ls react typeorm @nestjs/common` should then show one version of each.
 
@@ -163,7 +165,10 @@ through SES v2: pass `{ SES: { sesClient, SendEmailCommand } }` from
 
 NestJS 10 pins exact versions of some packages that have published advisories,
 so Caliobase can't update them for a site. npm only applies `overrides` from
-the site's own root `package.json`. Add these, then run `npm install`:
+the site's own root `package.json`. Add these, then run `npm install`. The
+`ioredis` entry isn't about an advisory: without it, npm can't install NestJS 10
+and TypeORM 0.3 in a project that has overrides and no lockfile yet. It installs
+nothing by itself.
 
 ```json
 "overrides": {
@@ -175,6 +180,9 @@ the site's own root `package.json`. Add these, then run `npm install`:
   "@nestjs/swagger": {
     "js-yaml": "^4.3.3",
     "lodash": "^4.18.1"
+  },
+  "@nestjs/microservices": {
+    "ioredis": "^5.0.4"
   }
 }
 ```
