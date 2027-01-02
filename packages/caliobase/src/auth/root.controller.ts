@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Type } from '@nestjs/common';
+import { Body, Controller, Get, Post, Type, UsePipes } from '@nestjs/common';
 import {
   ApiBody,
   ApiCreatedResponse,
@@ -7,7 +7,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Type as TransformType } from 'class-transformer';
-import { ValidateNested } from 'class-validator';
+import { IsDefined, ValidateNested } from 'class-validator';
 import { pick } from 'lodash';
 import { DataSource } from 'typeorm';
 import {
@@ -21,6 +21,7 @@ import {
   User,
 } from '.';
 import { CaliobaseConfig } from '../config';
+import { accountRequestPipe } from '../lib/accountRequestPipe';
 import { AllRoles, Role } from '../entity-module/roles';
 import { CaliobaseAuthCreateProfileRequests } from './auth.module';
 import { Public } from './decorators/public.decorator';
@@ -62,6 +63,7 @@ export function createRootController<
   }
 
   class CreateRootRequest {
+    @IsDefined()
     @ValidateNested()
     @TransformType(() => CreateUserProfile)
     @ApiProperty({ type: CreateUserProfile })
@@ -75,6 +77,7 @@ export function createRootController<
 
   @ApiTags('root')
   @Controller('root')
+  @UsePipes(accountRequestPipe)
   class RootController {
     orgRepo = this.dataSource.getRepository(Organization);
     memberRepo = this.dataSource.getRepository(Member);
@@ -102,7 +105,7 @@ export function createRootController<
 
       const rootMember = await this.memberRepo.findOne({
         where: {
-          organization: rootOrg,
+          organizationId: rootOrg.id,
         },
       });
 

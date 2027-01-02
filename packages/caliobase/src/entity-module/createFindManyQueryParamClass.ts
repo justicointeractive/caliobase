@@ -22,6 +22,7 @@ import {
 import { CaliobaseEntity, QueryProperty } from '.';
 import { ensureArray } from '../lib/ensureArray';
 import { Operator } from './Operator';
+import { checkRequestedRelations } from './allowedRelations';
 import { RenameClass } from './decorators/RenameClass.decorator';
 
 export type OperatorType<T> = T extends [Type<infer U>] ? [Type<U>] : Type<T>;
@@ -234,6 +235,8 @@ export function createFindManyQueryParamClass<TEntity>(
       const thisWithDefaults = {
         ...this,
       };
+
+      checkRequestedRelations(entityType, this.relations);
 
       Object.entries(defaultFindParams).forEach(([key, value]) => {
         if (thisWithDefaults[key] == null) {

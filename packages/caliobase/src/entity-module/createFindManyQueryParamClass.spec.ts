@@ -1,7 +1,8 @@
+import { BadRequestException } from '@nestjs/common';
 import { FindOperator, ManyToMany, PrimaryColumn } from 'typeorm';
 import { assert } from '../lib/assert';
 import { createFindManyQueryParamClass } from './createFindManyQueryParamClass';
-import { QueryProperty } from './decorators';
+import { CaliobaseEntity, QueryProperty } from './decorators';
 
 describe('createFindManyQueryParamClass', () => {
   it('should create class', async () => {
@@ -30,13 +31,20 @@ describe('createFindManyQueryParamClass', () => {
     });
   });
   it('should create class against relation', async () => {
+    @CaliobaseEntity({
+      controller: { name: 'reference', allowedRelations: ['foo.bar'] },
+    })
     class ReferenceEntity {
+      @PrimaryColumn()
       id!: string;
     }
 
     const QueryParamClass = createFindManyQueryParamClass(ReferenceEntity);
 
     const instance = new QueryParamClass();
+
+    instance['relations'] = ['foo.baz'];
+    expect(() => instance.toFindOptions()).toThrow(BadRequestException);
 
     instance['relations'] = ['foo.bar'];
 

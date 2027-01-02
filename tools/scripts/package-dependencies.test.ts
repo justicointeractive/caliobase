@@ -75,6 +75,26 @@ test('finds undeclared, unused, optional and unshared packages', () => {
     ["uses react, so it can't be optional (index.js)"]
   );
 });
+test('lets a package be optional only where the code can do without it', () => {
+  const manifest = {
+    peerDependencies: { missing: '1' },
+    peerDependenciesMeta: { missing: { optional: true } },
+  };
+  const guarded = `try { require('missing'); } catch { }`;
+  assert.deepEqual(check(manifest, { 'index.js': guarded }), []);
+  assert.deepEqual(check({}, { 'index.js': guarded }), [
+    'uses missing but does not declare it (index.js)',
+  ]);
+  for (const unguarded of [
+    `${guarded} require('missing');`,
+    `try { } catch { require('missing'); }`,
+    `try { require('missing'); } finally { }`,
+  ]) {
+    assert.deepEqual(check(manifest, { 'index.js': unguarded }), [
+      "uses missing, so it can't be optional (index.js)",
+    ]);
+  }
+});
 test('accepts correct lists and ignores templates for new sites', () => {
   assert.deepEqual(
     check(

@@ -41,17 +41,29 @@ function listFiles(dir: string): string[] {
   );
 }
 
+/** Whether the code carries on when this can't be loaded. */
+function isInTry(node: ts.Node): boolean {
+  return (
+    !!node.parent &&
+    ((ts.isTryStatement(node.parent) &&
+      node.parent.tryBlock === node &&
+      !!node.parent.catchClause) ||
+      isInTry(node.parent))
+  );
+}
+
 /** Every module a built JavaScript or type file names. */
-function findModules(file: string): string[] {
+function findModules(file: string): { module: string; canFail: boolean }[] {
   const source = ts.createSourceFile(
     file,
     readFileSync(file, 'utf8'),
     ts.ScriptTarget.Latest,
     true
   );
-  const found = source.typeReferenceDirectives.map(
-    ({ fileName }) => `@types/${fileName}`
-  );
+  const found = source.typeReferenceDirectives.map(({ fileName }) => ({
+    module: `@types/${fileName}`,
+    canFail: false,
+  }));
   const visit = (node: ts.Node) => {
     const name =
       ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
@@ -64,7 +76,7 @@ function findModules(file: string): string[] {
         ? node.arguments[0]
         : undefined;
     if (name && ts.isStringLiteralLike(name)) {
-      found.push(name.text);
+      found.push({ module: name.text, canFail: isInTry(node) });
     }
     ts.forEachChild(node, visit);
   };
@@ -90,6 +102,7 @@ export function checkPackageDependencies(
     of.peerDependenciesMeta?.[name]?.optional === true;
 
   const used = new Map<string, string>();
+  const required = new Set<string>();
   for (const file of listFiles(dist)) {
     // Templates run in the new site, which has its own package.json.
     if (
@@ -98,7 +111,7 @@ export function checkPackageDependencies(
     ) {
       continue;
     }
-    for (const module of findModules(file)) {
+    for (const { module, canFail } of findModules(file)) {
       const name = module
         .split('/')
         .slice(0, module.startsWith('@') ? 2 : 1)
@@ -109,6 +122,9 @@ export function checkPackageDependencies(
         builtinModules.includes(name.replace(/^node:/, ''))
       ) {
         continue;
+      }
+      if (!canFail) {
+        required.add(name);
       }
       const where = relative(dist, file);
       const types = `@types/${name.replace(/^@(.+)\//, '$1__')}`;
@@ -129,14 +145,22 @@ export function checkPackageDependencies(
   for (const [name, where] of used) {
     if (!declared[name]) {
       problems.push(`uses ${name} but does not declare it (${where})`);
-    } else if (optional(manifest, name) && !name.startsWith('@types/')) {
+    } else if (
+      optional(manifest, name) &&
+      required.has(name) &&
+      !name.startsWith('@types/')
+    ) {
       problems.push(`uses ${name}, so it can't be optional (${where})`);
     }
   }
   const neededByOthers = new Set<string>();
   for (const name of Object.keys(declared)) {
     if (!existsSync(join(modules, name))) {
-      problems.push(`declares ${name}, which this workspace does not install`);
+      if (!optional(manifest, name)) {
+        problems.push(
+          `declares ${name}, which this workspace does not install`
+        );
+      }
       continue;
     }
     const installed = read(join(modules, name));

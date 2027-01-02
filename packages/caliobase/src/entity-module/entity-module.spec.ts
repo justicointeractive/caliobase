@@ -25,7 +25,9 @@ import { fakeUser } from '../test/fakeUser';
 describe('entity module', () => {
   describe('standard', function () {
     const { module, entityModule } = useTestingModule(async () => {
-      @CaliobaseEntity()
+      @CaliobaseEntity({
+        accessPolicy: [{ effect: 'allow', action: '*' }],
+      })
       class TestEntity {
         @PrimaryGeneratedColumn()
         id!: string;
@@ -124,7 +126,9 @@ describe('entity module', () => {
       expect(relation?.organization.profile).toBeTruthy();
     });
     it('should query filtered by many to many relation', async () => {
-      @CaliobaseEntity()
+      @CaliobaseEntity({
+        accessPolicy: [{ effect: 'allow', action: '*' }],
+      })
       class TestEntity {
         @PrimaryGeneratedColumn()
         id!: string;
@@ -140,7 +144,9 @@ describe('entity module', () => {
         categories!: CategoryEntity[];
       }
 
-      @CaliobaseEntity()
+      @CaliobaseEntity({
+        accessPolicy: [{ effect: 'allow', action: '*' }],
+      })
       class CategoryEntity {
         @PrimaryGeneratedColumn()
         id!: string;
@@ -215,7 +221,9 @@ describe('entity module', () => {
 
   describe('without owner or acl', function () {
     it('should create an implicit owner', async () => {
-      @CaliobaseEntity()
+      @CaliobaseEntity({
+        accessPolicy: [{ effect: 'allow', action: '*' }],
+      })
       class TestEntity {
         @PrimaryGeneratedColumn()
         id!: string;
@@ -232,7 +240,9 @@ describe('entity module', () => {
 
   describe('upsertable entity', function () {
     const { module, entityModule } = useTestingModule(async () => {
-      @CaliobaseEntity()
+      @CaliobaseEntity({
+        accessPolicy: [{ effect: 'allow', action: '*' }],
+      })
       class TestUpsertEntity {
         @PrimaryColumn()
         surveyId!: string;
@@ -257,6 +267,8 @@ describe('entity module', () => {
     });
 
     it('should upsert entity', async () => {
+      // a key of its own, because the database outlives the test run
+      const surveyId = `survey-${Date.now()}`;
       const orgService = module.get(OrganizationService);
       const authService = module.get(AuthService);
 
@@ -273,7 +285,7 @@ describe('entity module', () => {
       >(entityModule.EntityService);
 
       const created = await entityService.upsert(
-        { surveyId: '1', questionId: '1' },
+        { surveyId, questionId: '1' },
         { label: 'test123' },
         {
           organization: { id: org.id },
@@ -288,7 +300,7 @@ describe('entity module', () => {
       expect(created.label).toEqual('test123');
 
       await entityService.upsert(
-        { surveyId: '1', questionId: '2' },
+        { surveyId, questionId: '2' },
         { label: 'test123' },
         {
           organization: { id: org.id },
@@ -301,7 +313,7 @@ describe('entity module', () => {
       );
 
       const updated = await entityService.upsert(
-        { surveyId: '1', questionId: '1' },
+        { surveyId, questionId: '1' },
         { label: 'test456' },
         {
           organization: { id: org.id },

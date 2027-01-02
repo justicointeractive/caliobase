@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomBytes, createHash } from 'crypto';
 import { Repository } from 'typeorm';
 import { AllRoles, Role } from '../entity-module/roles';
+import { everyValue, requireText } from '../lib/requireText';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { MachineAccessToken } from './entities/machine-access-token.entity';
 import { Member } from './entities/member.entity';
@@ -70,6 +71,8 @@ export class MachineAuthService {
       throw new UnauthorizedException('organization member token required');
     }
 
+    requireText(input.name, 'name');
+
     const roles = input.roles ?? ['guest'];
     this.validateRoles(roles);
 
@@ -115,7 +118,7 @@ export class MachineAuthService {
     }
 
     const tokens = await this.machineTokenRepo.find({
-      where: { organizationId: requestUser.organization.id },
+      where: everyValue({ organizationId: requestUser.organization.id }),
       order: { createdAt: 'DESC' },
     });
 
@@ -128,7 +131,7 @@ export class MachineAuthService {
     }
 
     const token = await this.machineTokenRepo.findOne({
-      where: { id, organizationId: requestUser.organization.id },
+      where: everyValue({ id, organizationId: requestUser.organization.id }),
     });
 
     if (!token) {
@@ -141,13 +144,15 @@ export class MachineAuthService {
   }
 
   async exchangeMachineToken(token: string) {
+    requireText(token, 'token', UnauthorizedException);
+
     await this.authRateLimit?.consume(
       'machineTokenExchange',
       hashMachineToken(token)
     );
 
     const machineToken = await this.machineTokenRepo.findOne({
-      where: { tokenHash: hashMachineToken(token) },
+      where: everyValue({ tokenHash: hashMachineToken(token) }),
     });
 
     if (!machineToken || machineToken.revokedAt) {
@@ -162,6 +167,7 @@ export class MachineAuthService {
         {
           userId: machineToken.userId,
           organizationId: machineToken.organizationId,
+          machine: true,
         },
         { expiresIn: DEFAULT_JWT_EXPIRES_IN_SECONDS }
       ),
@@ -172,6 +178,8 @@ export class MachineAuthService {
   }
 
   async exchangeOidcToken(token: string) {
+    requireText(token, 'token', UnauthorizedException);
+
     await this.authRateLimit?.consume(
       'machineOidcExchange',
       hashMachineToken(token)
@@ -196,6 +204,7 @@ export class MachineAuthService {
           {
             userId: binding.userId,
             organizationId: binding.organizationId,
+            machine: true,
           },
           { expiresIn: DEFAULT_JWT_EXPIRES_IN_SECONDS }
         ),

@@ -11,6 +11,7 @@ import { createSwaggerDocument } from '../test/createSwaggerDocument';
 import { createTestingModule } from '../test/createTestingModule';
 import { createEntityModule } from './createEntityModule';
 import {
+  AccessPolicies,
   CaliobaseEntity,
   PrimaryGeneratedPrefixedNanoIdColumn,
   RelationController,
@@ -19,6 +20,7 @@ import {
 describe('swagger', () => {
   it('should generate swagger file', async () => {
     @CaliobaseEntity({
+      accessPolicy: [{ effect: 'allow', action: '*' }],
       controller: { name: 'person' },
     })
     class Person {
@@ -31,6 +33,7 @@ describe('swagger', () => {
     }
 
     @CaliobaseEntity({
+      accessPolicy: [{ effect: 'allow', action: '*' }],
       controller: { name: 'person_profile' },
     })
     class PersonProfile {
@@ -42,6 +45,7 @@ describe('swagger', () => {
       person!: Person;
     }
 
+    @AccessPolicies([{ effect: 'allow', action: '*' }])
     @Entity()
     class Note {
       @PrimaryGeneratedPrefixedNanoIdColumn('note')
@@ -64,6 +68,8 @@ describe('swagger', () => {
 
     const document = createSwaggerDocument(module);
 
+    const exchange = document.paths['/machine-auth/oidc/exchange'].post;
+    expect(exchange?.requestBody).toMatchObject({ required: false });
     expect(document.paths['/root'].get).toBeTruthy();
     expect(document.paths['/root'].post).toBeTruthy();
     expect(document.paths['/person'].post).toBeTruthy();

@@ -1,16 +1,23 @@
-import { Type } from '@nestjs/common';
+import { BadRequestException, Type } from '@nestjs/common';
 import { fromPairs, toPairs } from 'lodash';
 import {
   Brackets,
   EntityManager,
-  FindOptionsWhere,
+  EntityMetadata,
   ObjectLiteral,
   SelectQueryBuilder,
 } from 'typeorm';
 import { RelationMetadata } from 'typeorm/metadata/RelationMetadata';
 import { CaliobaseFindOptions } from '.';
-import { getAclEntity } from '../auth/acl/getAclEntityAndProperty';
-import { getOrganizationFilter } from '../auth/decorators/owner.decorator';
+import { EffectivePolicy } from './decorators/AccessPolicies.decorator';
+import {
+  OrganizationContext,
+  aclCondition,
+  isUnrestricted,
+  linkedRecordCondition,
+  organizationCondition,
+  unownedCondition,
+} from './organizationScope';
 import { AllRoles, Role } from './roles';
 
 export function entityServiceQueryBuilder<TEntity extends ObjectLiteral>(
@@ -26,49 +33,77 @@ export function entityServiceQueryBuilder<TEntity extends ObjectLiteral>(
     relations,
   }: CaliobaseFindOptions<TEntity>,
   {
-    itemFilters,
-    organization,
+    policy,
     aclAccessLevels = AllRoles,
-  }: {
-    itemFilters: FindOptionsWhere<TEntity>[] | undefined;
-    organization: { id: string } | null;
+    isUnowned = false,
+    ...context
+  }: OrganizationContext & {
+    policy: EffectivePolicy<TEntity>;
     aclAccessLevels?: Role[];
+    /** Finds records with no organization instead of this organization's. */
+    isUnowned?: boolean;
   }
 ) {
+  const { organization } = context;
   const repository = entityManager.getRepository(entityType);
+  const { metadata } = repository;
 
   const query = repository.createQueryBuilder('entity');
 
+  const joinLinkedRecord = (
+    parentAlias: string,
+    relation: RelationMetadata,
+    alias: string
+  ) => {
+    query.leftJoinAndSelect(
+      `${parentAlias}.${relation.propertyPath}`,
+      alias,
+      linkedRecordCondition(
+        query,
+        alias,
+        relation.inverseEntityMetadata,
+        isToMany(relation) ? 'list' : 'get',
+        context
+      )
+    );
+  };
+
   if (relations) {
-    relations.forEach((relation) => {
-      const parts = relation.split('.');
-      const aliasParts = parts.slice(0, -1);
-      const propertyName = parts.slice(-1)[0];
-      const parentAlias = aliasParts.join('_') || 'entity';
-      const ownAlias = [...aliasParts, propertyName].join('_');
-      query.leftJoinAndSelect(`${parentAlias}.${propertyName}`, ownAlias);
+    relations.forEach((path) => {
+      const parts = getRelationParts(path, metadata);
+      joinLinkedRecord(
+        parts.slice(0, -1).join('_') || 'entity',
+        findRelation(metadata, parts),
+        parts.join('_')
+      );
     });
   } else if (loadEagerRelations !== false) {
     recursiveJoinEagerRelations(
-      query,
+      joinLinkedRecord,
       'entity',
-      repository.metadata.relations,
+      metadata.relations,
       []
     );
   }
 
   for (const [key, value] of Object.entries(where)) {
     // if key is a *-to-many relation, join and filter on the relation
-    if (
-      repository.metadata.relations.find(
-        (r) =>
-          r.propertyName === key &&
-          (r.relationType === 'many-to-many' ||
-            r.relationType === 'one-to-many')
-      )
-    ) {
+    const relation = metadata.relations.find(
+      (r) => r.propertyName === key && isToMany(r)
+    );
+    if (relation) {
       const joinAlias = `${key}_where`;
-      query.innerJoin(`entity.${key}`, joinAlias);
+      query.innerJoin(
+        `entity.${key}`,
+        joinAlias,
+        linkedRecordCondition(
+          query,
+          joinAlias,
+          relation.inverseEntityMetadata,
+          'list',
+          context
+        )
+      );
       for (const [k, v] of Object.entries(value)) {
         query.andWhere(`${joinAlias}.${k} = :${joinAlias}_${k}`, {
           [`${joinAlias}_${k}`]: v,
@@ -88,42 +123,40 @@ export function entityServiceQueryBuilder<TEntity extends ObjectLiteral>(
   //   {}
   // );
 
-  query.andWhere(
-    new Brackets((qb) => {
-      qb.andWhere(getOrganizationFilter(entityType, organization));
-
-      qb.andWhere(
-        new Brackets((qb) => {
-          if (itemFilters && itemFilters.length > 0) {
-            qb.orWhere(itemFilters);
-          }
-
-          const AclEntity = getAclEntity(entityType);
-          if (AclEntity != null) {
-            const { inPlaceholders, inValues } = prepareInClause(
-              'aclAccessLevels',
-              aclAccessLevels
-            );
-
-            qb.orWhere(
-              `EXISTS(${query
-                .subQuery()
-                .from(AclEntity, 'acl')
-                .select('id')
-                .where(
-                  `entity.id = acl.objectId AND acl.organizationId = :organizationId AND acl.access in (${inPlaceholders})`,
-                  {
-                    organizationId: organization?.id,
-                    ...inValues,
-                  }
-                )
-                .getQuery()})`
-            );
-          }
-        })
+  const isOwnRecord = isUnowned
+    ? unownedCondition('entity', metadata)
+    : organizationCondition(
+        query,
+        'entity',
+        metadata,
+        organization,
+        aclAccessLevels
       );
-    })
-  );
+  if (isOwnRecord) {
+    query.andWhere(`(${isOwnRecord})`);
+  }
+
+  if (!policy.itemFilters.some(isUnrestricted)) {
+    query.andWhere(
+      new Brackets((qb) => {
+        qb.where('1 = 0');
+        if (policy.itemFilters.length > 0) {
+          qb.orWhere(new Brackets((qb) => qb.where(policy.itemFilters)));
+        }
+        if (policy.acl) {
+          qb.orWhere(
+            aclCondition(
+              query,
+              'entity',
+              metadata,
+              organization,
+              aclAccessLevels
+            )
+          );
+        }
+      })
+    );
+  }
 
   if (order != null) {
     query.orderBy(
@@ -149,11 +182,15 @@ export function entityServiceQueryBuilder<TEntity extends ObjectLiteral>(
     query.select(select.map(quote));
   }
 
-  return query;
+  return query as SelectQueryBuilder<TEntity>;
 }
 
-function recursiveJoinEagerRelations<T extends ObjectLiteral>(
-  query: SelectQueryBuilder<T>,
+function recursiveJoinEagerRelations(
+  join: (
+    parentAlias: string,
+    relation: RelationMetadata,
+    alias: string
+  ) => void,
   prefix: string,
   relations: RelationMetadata[],
   stack: RelationMetadata[] = []
@@ -164,10 +201,10 @@ function recursiveJoinEagerRelations<T extends ObjectLiteral>(
       const alias = [...stack, eagerRelation]
         .map((r) => r.propertyName)
         .join('_');
-      query.leftJoinAndSelect(`${prefix}.${eagerRelation.propertyName}`, alias);
+      join(prefix, eagerRelation, alias);
       if (!stack.includes(eagerRelation)) {
         recursiveJoinEagerRelations(
-          query,
+          join,
           alias,
           eagerRelation.inverseEntityMetadata.relations,
           [...stack, eagerRelation]
@@ -176,13 +213,33 @@ function recursiveJoinEagerRelations<T extends ObjectLiteral>(
     });
 }
 
-function prepareInClause<T extends string>(prefix: string, values: T[]) {
-  const inValues = values.reduce((agg, level, i) => {
-    agg[`${prefix}${i}`] = level;
-    return agg;
-  }, {} as Record<string, string>);
-  const inPlaceholders = values.map((_, i) => `:${prefix}${i}`).join(',');
-  return { inPlaceholders, inValues };
+/** `entity.picture` is another way to write `picture`. */
+function getRelationParts(path: string, metadata: EntityMetadata) {
+  const parts = path.split('.');
+  return parts.length > 1 &&
+    parts[0] === 'entity' &&
+    !metadata.findRelationWithPropertyPath('entity')
+    ? parts.slice(1)
+    : parts;
+}
+
+function findRelation(metadata: EntityMetadata, parts: string[]) {
+  let relation: RelationMetadata | undefined;
+  for (const part of parts) {
+    relation = (
+      relation?.inverseEntityMetadata ?? metadata
+    ).findRelationWithPropertyPath(part);
+    if (relation == null) {
+      throw new BadRequestException(
+        `'${parts.join('.')}' is not a linked record of '${metadata.name}'`
+      );
+    }
+  }
+  return relation as RelationMetadata;
+}
+
+function isToMany(relation: RelationMetadata) {
+  return relation.isManyToMany || relation.isOneToMany;
 }
 
 function quote(key: string) {
