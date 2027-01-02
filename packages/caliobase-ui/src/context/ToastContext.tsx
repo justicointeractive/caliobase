@@ -118,20 +118,23 @@ export function ToastContextProvider({
         )}
       >
         <div className="relative" style={{ height: renderedToasts.offsetTop }}>
-          <div
-            className="absolute inset-x-0 grid place-content-center transition-all"
-            style={{ top: renderedToasts.offsetTop }}
-          >
-            <button
-              className={clsx(
-                'rounded-full bg-gray-800/75 px-4 py-1 text-sm text-white hover:bg-gray-600/75',
-                touchTarget
-              )}
-              onClick={() => toasts.forEach((toast) => toast.hide())}
+          {/* One message has its own close button. */}
+          {toasts.length > 1 && (
+            <div
+              className="absolute inset-x-0 grid place-content-center transition-all"
+              style={{ top: renderedToasts.offsetTop }}
             >
-              Clear All
-            </button>
-          </div>
+              <button
+                className={clsx(
+                  'rounded-full bg-gray-800/75 px-4 py-1 text-sm text-white hover:bg-gray-600/75',
+                  touchTarget
+                )}
+                onClick={() => toasts.forEach((toast) => toast.hide())}
+              >
+                Clear All
+              </button>
+            </div>
+          )}
           {renderedToasts.rendered}
         </div>
       </Transition>
