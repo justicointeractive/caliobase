@@ -68,9 +68,14 @@ export function SelectInput<T>({
 
   const values = props.options && Object.values(props.options ?? {});
 
+  const renderOption =
+    props.renderOption ??
+    ((value: T) => (value == null ? null : String(value)));
+  const shownValue = props.multiple ? null : renderOption(props.value);
+
   return (
     <LabeledInput
-      value={props.value}
+      value={shownValue || props.value}
       label={props.label}
       isValid={props.isValid}
     >
@@ -118,9 +123,7 @@ export function SelectInput<T>({
                 <div className="flex flex-wrap gap-x-2 gap-y-1">
                   {props.value.map((value) => (
                     <div className="flex items-center rounded bg-indigo-200/50 text-indigo-800">
-                      <div className="px-1">
-                        {(props.renderOption ?? String)(value)}
-                      </div>
+                      <div className="px-1">{renderOption(value)}</div>
                       <button
                         type="button"
                         aria-label="Remove"
@@ -140,7 +143,7 @@ export function SelectInput<T>({
                   {!props.value.length && <>&nbsp;</>}
                 </div>
               ) : (
-                (props.renderOption ?? String)(props.value) ?? <>&nbsp;</>
+                shownValue ?? <>&nbsp;</>
               )}
             </div>
 
@@ -213,7 +216,7 @@ export function SelectInput<T>({
                           />
                         )}
                         <div className="flex-1">
-                          {(props.renderOption ?? String)(value) ?? <>&nbsp;</>}
+                          {renderOption(value) ?? <>&nbsp;</>}
                         </div>
                       </>
                     )}

@@ -7,6 +7,7 @@ export function LabeledInput<TValue>({
   label,
   placeholder,
   isValid = true,
+  alwaysShowsSomething = false,
   inputId,
   children,
 }: {
@@ -14,13 +15,17 @@ export function LabeledInput<TValue>({
   label?: string;
   placeholder?: string;
   isValid?: boolean;
+  /** Keeps the label small, for a field that isn't blank when it is empty. */
+  alwaysShowsSomething?: boolean;
   /** The id of the input that the label describes. */
   inputId?: string;
   children: ReactElement<{ readOnly?: boolean; disabled?: boolean }>;
 }) {
   const [focus, setFocus] = useState(false);
 
-  const showLargeLabel = !value && !focus;
+  // The large label lies where the field shows its value. Zero is a value.
+  const isBlank = !alwaysShowsSomething && !value && value !== 0;
+  const showLargeLabel = isBlank && !focus;
 
   const isEditable = !children.props.readOnly && !children.props.disabled;
 

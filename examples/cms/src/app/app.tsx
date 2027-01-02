@@ -28,6 +28,7 @@ import {
 import { ComponentProps } from 'react';
 import { RouteObject } from 'react-router-dom';
 import { Attendance, DateRange } from './attendance';
+import { FieldTypes } from './field-types';
 import { TestDialog } from './test-dialog';
 
 const idField: ContentFieldInput<'id', string, unknown> = {
@@ -215,6 +216,7 @@ const routes: RouteObject[] = [
     children: [
       { path: 'test-dialog', element: <TestDialog /> },
       { path: 'attendance', element: <Attendance /> },
+      { path: 'field-types', element: <FieldTypes /> },
     ],
   },
 ];

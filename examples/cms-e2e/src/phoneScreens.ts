@@ -489,6 +489,13 @@ export const screens: Screen[] = [
       await page.getByRole('table').waitFor();
     },
   },
+  {
+    name: 'field-types',
+    open: async ({ page }) => {
+      await page.goto('/field-types');
+      await page.getByLabel('Nickname').waitFor();
+    },
+  },
 ];
 
 /** Answers the way the API does when it refuses something. */
