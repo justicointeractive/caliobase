@@ -382,6 +382,7 @@ Check whether your clients rely on one of these:
 | Request                                                                  | 0.9                         | 0.10                                                  |
 | ------------------------------------------------------------------------ | --------------------------- | ----------------------------------------------------- |
 | `PATCH` or `DELETE` of a record that isn't there, or that they can't see | `200` with no `items`       | `404`, and the same message for both                  |
+| The same with `If-Match`, for a type with a version column               | `412`                       | `404`, or `401` as in the next row                    |
 | `PATCH` or `DELETE` of a record that they can see and may not change     | `200` with no `items`       | `401`                                                 |
 | A token of someone who was removed, or whose account is gone             | `500`, on public routes too | `401`. Public routes work as they do without a token  |
 | A public token of an organization that isn't there                       | `500`, on public routes too | The same                                              |
@@ -407,7 +408,11 @@ answers as in 0.9:
 
 ```ts
 import { Inject } from '@nestjs/common';
-import { CaliobaseEntity, CaliobaseRequestUser } from '@caliobase/caliobase';
+import {
+  CaliobaseEntity,
+  CaliobaseRequestUser,
+  getIfMatch,
+} from '@caliobase/caliobase';
 
 /** Gives a method the address, access rule and API description of another. */
 const SameRouteAs =
@@ -435,9 +440,14 @@ const SameRouteAs =
         override async update(
           { id }: Partial<Phone>,
           changes: Partial<Phone>,
-          { user }: { user: CaliobaseRequestUser }
+          request: { user: CaliobaseRequestUser }
         ) {
-          const options = { user, organization: user.organization };
+          const { user } = request;
+          const options = {
+            user,
+            organization: user.organization,
+            ifMatch: getIfMatch(request),
+          };
           return {
             items: await this.service.update({ id }, changes, options),
           };
@@ -464,6 +474,9 @@ export class Phone {
 - The type's other routes, and all other types, answer as in 0.10. To keep the
   empty answer for `DELETE` too, replace `remove` in the same way. It gets the
   address and the request, and calls `this.service.remove({ id }, options)`.
+- `ifMatch` only matters for a type with a version column: see "Two people editing
+  the same record". A save through the replaced `PATCH` still gets a `412` when the
+  record changed, but its answer has no `ETag`. Read the record again to get one.
 
 ## Upgrading from 0.8
 
@@ -518,6 +531,22 @@ version shown:
 
 `npm ls react typeorm class-validator @nestjs/common` should then show one version
 of each.
+
+### A site with its own router around the admin
+
+The admin brings its own router. Up to 0.4 it also installed its own copy of
+React Router, so a site could have another router around it. From admin 0.5 they
+share one copy, and React Router refuses a router inside another one. **The site
+stays blank until its own router is removed** from around `CaliobaseUI` or
+`CaliobaseProviders`. The browser's console shows one of these:
+
+- Admin 0.5.0: "You cannot render a \<Router> inside another \<Router>."
+- Admin 0.5.1 and later: "The admin brings its own router."
+
+To read the address above the admin, use `window.location`. A page that has to
+work outside the admin, such as a public shared link, needs a router of its own
+beside the admin, not around it. The admin's README has
+[an example](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase-ui/README.md#the-admin-brings-its-own-router).
 
 ### Code that the newer packages refuse
 
@@ -612,6 +641,68 @@ Downstream apps should prefer generated OpenAPI clients for Caliobase calls. If
 controller or entity changes affect the API shape, regenerate the client and
 commit the generated artifacts rather than maintaining hand-written fetch
 wrappers.
+
+## Two people editing the same record
+
+By default the last save wins. To refuse a save or delete made from an older
+copy, add TypeORM's `@VersionColumn()` to the entity:
+
+```ts
+import { VersionColumn } from 'typeorm';
+
+@CaliobaseEntity({
+  controller: { name: 'page' },
+  accessPolicy: [{ effect: 'allow', action: '*', users: { role: 'writer' } }],
+})
+export class Page {
+  // The default gives rows that already exist a version.
+  @VersionColumn({ default: 1 })
+  version!: number;
+}
+```
+
+This adds one column, so it needs a migration. Entities without it need no
+change and behave as before.
+
+Responses with one record then have an `ETag`, such as `"3.Zk1q0aXv9LwB2c-d"`. A
+client sends it back to say which copy it edited:
+
+```http
+PATCH /page/page_123
+If-Match: "3.Zk1q0aXv9LwB2c-d"
+```
+
+| Request                                                     | Result                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------- |
+| The stored record is still at that version                  | Saved. The response has the new `ETag`                     |
+| The record was changed since                                | `412 Precondition Failed`, and nothing is changed          |
+| The record was deleted since                                | `404`. A `PUT` gets `412` and doesn't make it again        |
+| No `If-Match`, as from scripts and older clients            | Saved. The version still moves on, so other editors notice |
+| Two requests for the same version arrive at the same moment | One is saved and the other gets `412`                      |
+
+- The Caliobase admin sends `If-Match` by itself.
+- `PATCH`, `PUT` and `DELETE` check `If-Match`.
+- A controller that replaces `update`, `upsert` or `remove` and calls the
+  service itself has to pass `ifMatch: getIfMatch(request)` along with `user` and
+  `organization`.
+- A save that is refused for another reason, such as a linked record that isn't
+  there, doesn't use up the version.
+- Don't put a validation decorator on the version column. Clients shouldn't set
+  it.
+- The version changes when the record is saved, including its links to other
+  records. Requests to the separate relation endpoints, such as
+  `POST /page/page_123/tags`, don't change it.
+- When the admin is on a different origin from the API, allow the `If-Match`
+  request header in CORS. Caliobase exposes `ETag` itself.
+- PostgreSQL and MySQL decide simultaneous saves correctly. TypeORM shares one
+  connection for SQLite and can't run two transactions at once, so use SQLite
+  for development only.
+
+## Deleting a record that others use
+
+When another record links to it through a foreign key that blocks the delete,
+the API answers `409 Conflict` and changes nothing. TypeORM's `onDelete` option
+on the relation decides whether the delete is blocked.
 
 ## Cancellable server-side object storage
 

@@ -5,7 +5,7 @@ import { DetailEditorComponent, slugify } from './DetailEditorComponent';
 export const SlugValueEditor: DetailEditorComponent<
   string,
   ComponentProps<'input'> & { titleField: string }
-> = ({ item, value, field, onChange, options }) => {
+> = ({ item, value, field, isValid, describedBy, onChange, options }) => {
   const [hasBeenEdited, setHasBeenEdited] = useState<boolean>(!!value);
 
   const { titleField, ...passthroughProps } = options ?? {};
@@ -28,6 +28,8 @@ export const SlugValueEditor: DetailEditorComponent<
         setHasBeenEdited(true);
         return onChange(e.target.value);
       }}
+      isValid={isValid}
+      aria-describedby={describedBy}
       readOnly={field.readOnly}
       {...passthroughProps}
     />

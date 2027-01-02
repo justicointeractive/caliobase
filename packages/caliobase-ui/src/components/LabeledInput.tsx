@@ -7,12 +7,15 @@ export function LabeledInput<TValue>({
   label,
   placeholder,
   isValid = true,
+  inputId,
   children,
 }: {
   value: TValue;
   label?: string;
   placeholder?: string;
   isValid?: boolean;
+  /** The id of the input that the label describes. */
+  inputId?: string;
   children: ReactElement<{ readOnly?: boolean; disabled?: boolean }>;
 }) {
   const [focus, setFocus] = useState(false);
@@ -24,7 +27,7 @@ export function LabeledInput<TValue>({
   return (
     <div
       className={clsxo(
-        'group relative grid',
+        'group relative grid grid-cols-1',
         !isValid
           ? 'border-red-500 [--bg:theme(colors.red.50)] [--ring:theme(colors.red.500)]'
           : !isEditable
@@ -38,12 +41,13 @@ export function LabeledInput<TValue>({
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
     >
-      <div className="relative grid">{children}</div>
+      <div className="relative grid grid-cols-1">{children}</div>
       <label
+        htmlFor={inputId}
         className={clsx(
-          'pointer-events-none absolute bg-[color:var(--bg)] font-bold ',
+          'pointer-events-none absolute max-w-[calc(100%-1rem)] truncate bg-[color:var(--bg)] font-bold',
           'transition-all',
-          !isValid ? 'text-red-800' : 'text-gray-500',
+          !isValid ? 'text-red-800' : 'text-gray-600',
           showLargeLabel
             ? 'left-2 top-[calc(0.5em+0.125em)] opacity-0'
             : 'left-2 top-1 text-xs'
@@ -51,18 +55,19 @@ export function LabeledInput<TValue>({
       >
         {label}
       </label>
-      <label
+      <span
+        aria-hidden
         className={clsx(
-          'pointer-events-none absolute bg-[color:var(--bg)] font-bold',
+          'pointer-events-none absolute max-w-[calc(100%-1rem)] truncate bg-[color:var(--bg)] font-bold',
           'transition-all',
-          !isValid ? 'text-red-800' : 'text-gray-500',
+          !isValid ? 'text-red-800' : 'text-gray-600',
           showLargeLabel
             ? 'left-2 top-[calc(0.5em+0.125em)]'
             : 'left-2 top-1 text-xs opacity-0'
         )}
       >
         {placeholder || label}
-      </label>
+      </span>
     </div>
   );
 }

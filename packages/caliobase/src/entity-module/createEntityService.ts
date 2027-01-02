@@ -29,6 +29,15 @@ import {
 } from './checkLinkedRecords';
 import { AccessPolicies } from './decorators/AccessPolicies.decorator';
 import { entityServiceQueryBuilder } from './entityServiceQueryBuilder';
+import {
+  changedFirst,
+  claimVersions,
+  deleteIfMatch,
+  getVersionProperty,
+  IfMatch,
+  saveVersioned,
+  VersionedWork,
+} from './entityVersion';
 import { getPolicyFromStatements } from './getPolicyFromStatements';
 import { insertOnly } from './insertOnly';
 import { SaveContext } from './linkedRecords';
@@ -97,18 +106,26 @@ export function createEntityService<
     constructor(private dataSource: DataSource) {}
 
     async create(createDto: TCreate, options: ICaliobaseServiceOptions) {
-      return await this.save(async (manager) => {
+      return await this.save(undefined, async (manager) => {
         const own = await this.findOwn(manager, createDto, options);
+        const stale =
+          own && (await claimVersions(manager, entityType, [own], undefined));
+        if (stale) {
+          return stale;
+        }
         return own
           ? await this.change(manager, own, createDto, options)
           : await this.insert(manager, createDto, options);
       });
     }
 
-    private async save<T>(work: (manager: EntityManager) => Promise<T>) {
-      return await this.dataSource
-        .transaction(work)
-        .catch((error) => rethrowConflict(error, entityType.name));
+    private async save<T>(
+      ifMatch: IfMatch | undefined,
+      work: VersionedWork<T>
+    ) {
+      return await saveVersioned(this.dataSource, ifMatch, work).catch(
+        (error) => rethrowConflict(error, entityType.name)
+      );
     }
 
     /**
@@ -225,11 +242,11 @@ export function createEntityService<
     async upsert(
       where: FindOptionsWhere<TEntity>,
       createDto: TUpdate,
-      { organization, user }: ICaliobaseServiceOptions
+      { organization, user, ifMatch }: ICaliobaseServiceOptions
     ) {
       const policy = getUserPolicy('update', user, organization);
 
-      return await this.save(async (manager) => {
+      return await this.save(ifMatch, async (manager) => {
         const found = await entityServiceQueryBuilder(
           entityType,
           manager,
@@ -241,11 +258,23 @@ export function createEntityService<
             aclAccessLevels: Roles.fromMiniumLevel('writer'),
           }
         ).getOne();
+        const stale = await claimVersions(
+          manager,
+          entityType,
+          found ? [found] : [],
+          ifMatch
+        );
+        if (stale) {
+          return stale;
+        }
         if (found) {
           return await this.change(manager, found, createDto, {
             organization,
             user,
           });
+        }
+        if (ifMatch != null && getVersionProperty(entityType)) {
+          throw changedFirst();
         }
         assertSameKey(
           manager.connection.getMetadata(entityType),
@@ -263,11 +292,11 @@ export function createEntityService<
     async update(
       where: FindOptionsWhere<TEntity>,
       updateDto: TUpdate,
-      { organization, user }: ICaliobaseServiceOptions
+      { organization, user, ifMatch }: ICaliobaseServiceOptions
     ) {
       const policy = getUserPolicy('update', user, organization);
 
-      return await this.save(async (manager) => {
+      return await this.save(ifMatch, async (manager) => {
         const allFound = await entityServiceQueryBuilder(
           entityType,
           manager,
@@ -279,6 +308,15 @@ export function createEntityService<
             aclAccessLevels: Roles.fromMiniumLevel('writer'),
           }
         ).getMany();
+        const stale = await claimVersions(
+          manager,
+          entityType,
+          allFound,
+          ifMatch
+        );
+        if (stale) {
+          return stale;
+        }
         for (const found of allFound) {
           await this.change(manager, found, updateDto, { organization, user });
         }
@@ -321,11 +359,11 @@ export function createEntityService<
 
     async remove(
       where: FindOptionsWhere<TEntity>,
-      { organization, user }: ICaliobaseServiceOptions
+      { organization, user, ifMatch }: ICaliobaseServiceOptions
     ) {
       const policy = getUserPolicy('delete', user, organization);
 
-      return await this.dataSource.transaction(async (manager) => {
+      return await deleteIfMatch(this.dataSource, ifMatch, async (manager) => {
         const allFound = await entityServiceQueryBuilder(
           entityType,
           manager,
@@ -337,6 +375,18 @@ export function createEntityService<
             aclAccessLevels: Roles.fromMiniumLevel('writer'),
           }
         ).getMany();
+        // Without If-Match there is nothing to compare, so delete as before.
+        if (ifMatch != null) {
+          const stale = await claimVersions(
+            manager,
+            entityType,
+            allFound,
+            ifMatch
+          );
+          if (stale) {
+            return stale;
+          }
+        }
         for (const found of allFound) {
           await manager.getRepository(entityType).remove(found);
         }

@@ -1,6 +1,11 @@
 import { Controller, Get, Inject, Module } from '@nestjs/common';
 import { IsString } from 'class-validator';
-import { Column, DataSource, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  DataSource,
+  PrimaryGeneratedColumn,
+  VersionColumn,
+} from 'typeorm';
 import {
   AuthService,
   CaliobaseRequestUser,
@@ -11,7 +16,12 @@ import {
   SocialProvider,
 } from './auth';
 import { JwtSignerService } from './auth/jwt-signer.service';
-import { CaliobaseEntity, createEntityModule, Role } from './entity-module';
+import {
+  CaliobaseEntity,
+  createEntityModule,
+  getIfMatch,
+  Role,
+} from './entity-module';
 import { createSwaggerDocument } from './test/createSwaggerDocument';
 import {
   createTestingModule,
@@ -105,9 +115,14 @@ function createPhone({ keepsEmptyAnswer }: { keepsEmptyAnswer: boolean }) {
               override async update(
                 { id }: Partial<Phone>,
                 changes: Partial<Phone>,
-                { user }: { user: CaliobaseRequestUser }
+                request: { user: CaliobaseRequestUser }
               ) {
-                const options = { user, organization: user.organization };
+                const { user } = request;
+                const options = {
+                  user,
+                  organization: user.organization,
+                  ifMatch: getIfMatch(request),
+                };
                 return {
                   items: await this.service.update({ id }, changes, options),
                 };
@@ -139,6 +154,9 @@ function createPhone({ keepsEmptyAnswer }: { keepsEmptyAnswer: boolean }) {
     @Column()
     @IsString()
     language!: string;
+
+    @VersionColumn()
+    version!: number;
   }
   return Phone;
 }
@@ -335,6 +353,26 @@ describe('clear answers', () => {
       expect(await change(bob.token, alice.path)).toEqual(empty);
       const { body } = await send(bob.token, 'get', alice.path);
       expect(body.item.language).toBe('en');
+    });
+
+    it("doesn't replace a newer save, and has no items once it is gone", async () => {
+      const { organization, register, change } = await createPhones();
+      const { token, path } = await register();
+      const { etag } = (await send(token, 'get', path)).headers;
+      expect((await change(token, path)).status).toBe(200);
+      const saveOlder = async () => {
+        const { status, body } = await request
+          .patch(path)
+          .set({ authorization: `Bearer ${token}`, 'if-match': etag })
+          .send({ language: 'de' });
+        return { status, body };
+      };
+      expect((await saveOlder()).status).toBe(412);
+      expect((await send(token, 'get', path)).body.item.language).toBe('fr');
+
+      const moderator = await organization.join('moderator');
+      expect((await send(moderator.token, 'delete', path)).status).toBe(200);
+      expect(await saveOlder()).toEqual(empty);
     });
 
     it('still checks what is sent', async () => {

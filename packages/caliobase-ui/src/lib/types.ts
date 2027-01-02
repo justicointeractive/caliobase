@@ -185,6 +185,7 @@ export type ICaliobaseObjectStorageObject = {
   contentLength: number;
   contentType: string;
   cdnUrl: string;
+  key?: string;
 };
 
 export type ICaliobaseSignedObjectUpload = {
@@ -291,8 +292,14 @@ export type ContentFieldInput<
   editorOptions?: TEditorOptions;
   tableCell?: {
     component?: TableCellComponent<any>;
+    /** The column's width in the table on a computer. */
     width?: string;
     options?: Record<string, unknown>;
+    /**
+     * Where a list shows this field on a phone. Without any, the first column
+     * is the record's name and the next two are its details.
+     */
+    onPhone?: 'name' | 'detail' | 'hidden';
   } | null;
 };
 

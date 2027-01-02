@@ -55,6 +55,7 @@ import { createOneToManyController } from './createOneToManyController';
 import { CaliobaseEntity, getRelationController } from './decorators';
 import { FollowsAccessRule } from './decorators/FollowsAccessRule.decorator';
 import { RenameClass } from './decorators/RenameClass.decorator';
+import { getIfMatch, getVersionProperty, withEntityTag } from './entityVersion';
 import { findRelationMetadataArgs } from './findRelationMetadataArgs';
 
 export type EntityControllerConstructor<TEntity> = new (
@@ -146,6 +147,8 @@ export function createEntityController<
   );
   const primaryColumnRoutePath = toColumnRoutePath(primaryColumns);
 
+  const versionProperty = getVersionProperty(ControllerService.Entity);
+
   const otherEntities: Type<unknown>[] = [];
   const controllers: Type<unknown>[] = [];
 
@@ -180,17 +183,22 @@ export function createEntityController<
         )
         createDto: TCreate,
         @Param() params: DeepPartial<TEntity>,
-        @Request() { user }: RequestUser
+        @Request() request: RequestUser
       ) {
+        const { user } = request;
         assert(user, UnauthorizedException);
-        return new PaginationItemResponse(
-          await this.service.create(
-            { ...createDto, ...params, ...getOwnerIdMixIn(user) },
-            {
-              user,
-              ...getOwnerIdMixIn(user),
-            }
-          )
+        const item = await this.service.create(
+          { ...createDto, ...params, ...getOwnerIdMixIn(user) },
+          {
+            user,
+            ...getOwnerIdMixIn(user),
+          }
+        );
+        return withEntityTag(
+          request,
+          versionProperty,
+          item,
+          new PaginationItemResponse(item)
         );
       }
 
@@ -241,20 +249,25 @@ export function createEntityController<
           })
         )
         listOptions: ToFindOptions<TEntity> | null,
-        @Request() { user }: RequestUser
+        @Request() request: RequestUser
       ) {
+        const { user } = request;
         assert(user, UnauthorizedException);
-        return new PaginationItemResponse(
-          await this.service.findOne(
-            {
-              ...listOptions?.toFindOptions(),
-              where: pickColumnProperties(primaryColumns, params as unknown),
-            },
-            {
-              user,
-              ...getOwnerIdMixIn(user),
-            }
-          )
+        const item = await this.service.findOne(
+          {
+            ...listOptions?.toFindOptions(),
+            where: pickColumnProperties(primaryColumns, params as unknown),
+          },
+          {
+            user,
+            ...getOwnerIdMixIn(user),
+          }
+        );
+        return withEntityTag(
+          request,
+          versionProperty,
+          item,
+          new PaginationItemResponse(item)
         );
       }
 
@@ -287,18 +300,24 @@ export function createEntityController<
           })
         )
         updateDto: TUpdate,
-        @Request() { user }: RequestUser
+        @Request() request: RequestUser
       ) {
+        const { user } = request;
         assert(user, UnauthorizedException);
-        return new PaginationItemResponse(
-          await this.service.upsert(
-            pickColumnProperties(primaryColumns, params as unknown),
-            updateDto,
-            {
-              user,
-              ...getOwnerIdMixIn(user),
-            }
-          )
+        const item = await this.service.upsert(
+          pickColumnProperties(primaryColumns, params as unknown),
+          updateDto,
+          {
+            user,
+            ...getOwnerIdMixIn(user),
+            ifMatch: getIfMatch(request),
+          }
+        );
+        return withEntityTag(
+          request,
+          versionProperty,
+          item,
+          new PaginationItemResponse(item)
         );
       }
 
@@ -320,16 +339,26 @@ export function createEntityController<
           })
         )
         updateDto: TUpdate,
-        @Request() { user }: RequestUser
+        @Request() request: RequestUser
       ) {
+        const { user } = request;
         assert(user, UnauthorizedException);
         const where = pickColumnProperties(primaryColumns, params as unknown);
-        const options = { user, ...getOwnerIdMixIn(user) };
+        const options = {
+          user,
+          ...getOwnerIdMixIn(user),
+          ifMatch: getIfMatch(request),
+        };
         const updated = await this.service.update(where, updateDto, options);
         if (updated.length === 0) {
           throw await whyNotFound('update', this.service, where, options);
         }
-        return new PaginationItemsResponse(updated);
+        return withEntityTag(
+          request,
+          versionProperty,
+          updated[0],
+          new PaginationItemsResponse(updated)
+        );
       }
 
       @FollowsAccessRule(Entity, 'delete')
@@ -338,10 +367,15 @@ export function createEntityController<
       @ApiOkPaginatedResponse({
         type: ControllerService.Entity,
       })
-      async remove(@Param() params: unknown, @Request() { user }: RequestUser) {
+      async remove(@Param() params: unknown, @Request() request: RequestUser) {
+        const { user } = request;
         assert(user, UnauthorizedException);
         const where = pickColumnProperties(primaryColumns, params);
-        const options = { user, ...getOwnerIdMixIn(user) };
+        const options = {
+          user,
+          ...getOwnerIdMixIn(user),
+          ifMatch: getIfMatch(request),
+        };
         const removed = await this.service.remove(where, options);
         if (removed.length === 0) {
           throw await whyNotFound('delete', this.service, where, options);

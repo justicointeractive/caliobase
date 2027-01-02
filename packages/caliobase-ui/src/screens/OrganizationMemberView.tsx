@@ -4,16 +4,22 @@ import { invariant } from 'circumspect';
 import clsx from 'clsx';
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useAsyncEffectState } from 'use-async-effect-state';
+import { LoadProblem } from '../components/LoadProblem';
 import { ModalDialog } from '../components/ModalDialog';
+import { PendingButton } from '../components/PendingButton';
 import { ContentTable } from '../components/data/ContentTable';
-import { ItemView } from '../components/data/ItemView';
 import { RoleDetailEditor } from '../components/data/RoleDetailEditor';
 import { useApiContext } from '../context';
 import { useUserContext } from '../context/UserContext';
+import { useLoaded } from '../hooks/useLoaded';
 import { rolesField } from '../lib/commonFields';
-import { CaliobaseMember, CaliobaseMemberInvitationToken } from '../lib/types';
+import { focusRing } from '../lib/focusRing';
+import { getResponseStatus } from '../lib/errorResponse';
+import { describeActionProblem } from '../lib/loadProblem';
+import { touchTarget } from '../lib/touch';
+import { CaliobaseMemberInvitationToken } from '../lib/types';
 import { FocusView } from '../patterns/FocusView';
+import { RecordEditor } from '../patterns/RecordEditor';
 
 export function OrganizationMemberListView() {
   const navigate = useNavigate();
@@ -23,8 +29,11 @@ export function OrganizationMemberListView() {
       'organization-member'
     );
 
-  const [items] = useAsyncEffectState(
-    undefined,
+  const {
+    value: items,
+    error,
+    loadAgain,
+  } = useLoaded(
     async (signal) => {
       return (
         await userOrgApi?.organization.listMembers({
@@ -49,8 +58,10 @@ export function OrganizationMemberListView() {
     <>
       {showCreateInvitationDialog && (
         <ModalDialog open={true} setOpen={setShowCreateInvitationDialog}>
-          <div className="max-w-screen w-[500px]">
-            <InviteUserView />
+          <div className="w-[500px] max-w-full">
+            <InviteUserView
+              onClose={() => setShowCreateInvitationDialog(false)}
+            />
           </div>
         </ModalDialog>
       )}
@@ -62,6 +73,13 @@ export function OrganizationMemberListView() {
         ]}
       >
         <div className="rounded bg-gray-50 p-3 shadow-lg">
+          {error != null && (
+            <LoadProblem
+              error={error}
+              name="this website’s users"
+              onTryAgain={loadAgain}
+            />
+          )}
           {items && (
             <ContentTable
               items={items}
@@ -88,8 +106,11 @@ export function OrganizationMemberDetailView() {
 
   const [orgId, userId] = orgUserId.split(':');
 
-  const [item, setItem] = useAsyncEffectState(
-    undefined,
+  const {
+    value: item,
+    error,
+    loadAgain,
+  } = useLoaded(
     async (signal) => {
       if (userOrgApi == null) {
         return undefined;
@@ -103,47 +124,59 @@ export function OrganizationMemberDetailView() {
 
       return { id: `${member?.organizationId}_${member?.userId}`, ...member };
     },
-    [userOrgApi]
+    [userId]
   );
 
   const navigateToList = useCallback(() => {
     void navigate('./..');
   }, [navigate]);
 
-  const onSave = useCallback(
-    async (item: CaliobaseMember & { id: string }) => {
-      await userOrgApi?.organization.updateMember(item.userId, {
-        roles: item.roles,
-      });
-      navigateToList();
-    },
-    [navigateToList, userOrgApi?.organization]
-  );
+  if (item == null) {
+    return (
+      <FocusView
+        onGoBack={navigateToList}
+        preTitle="User Management"
+        title="Users"
+        buttons={[]}
+      >
+        {error != null && (
+          <div className="rounded bg-gray-50 shadow-lg">
+            <LoadProblem
+              error={error}
+              name="this user"
+              onTryAgain={loadAgain}
+            />
+          </div>
+        )}
+      </FocusView>
+    );
+  }
 
   return (
-    <FocusView
-      onGoBack={navigateToList}
+    <RecordEditor
+      initialItem={item}
+      fields={memberFields}
+      recordName="User"
       preTitle="User Management"
       title="Users"
-      buttons={[<button onClick={() => item && onSave(item)}>Save</button>]}
-    >
-      {item && (
-        <ItemView
-          key={item.id}
-          itemState={item}
-          onItemChange={setItem}
-          fields={memberFields}
-        />
-      )}
-    </FocusView>
+      onGoBack={navigateToList}
+      onSave={async (member) => {
+        invariant(userOrgApi);
+        await userOrgApi.organization.updateMember(member.userId, {
+          roles: member.roles,
+        });
+      }}
+      onSaved={navigateToList}
+    />
   );
 }
 
-function InviteUserView() {
+function InviteUserView(props: { onClose: () => void }) {
   const { caliobaseUiConfiguration } = useApiContext();
   const { userOrgApi } = useUserContext();
 
   const [roles, setRoles] = useState<string[]>([]);
+  const [problem, setProblem] = useState<string>();
 
   const [invitations, setInvitations] = useState<
     CaliobaseMemberInvitationToken[]
@@ -151,16 +184,25 @@ function InviteUserView() {
 
   const handleCreateInvitation = useCallback(async () => {
     invariant(userOrgApi);
-    const { data: invitation } = await userOrgApi.organization.createInvitation(
-      {
-        roles,
-      }
-    );
-    setInvitations((invitations) => [...invitations, invitation]);
+    setProblem(undefined);
+    try {
+      const { data: invitation } =
+        await userOrgApi.organization.createInvitation({
+          roles,
+        });
+      setInvitations((invitations) => [...invitations, invitation]);
+    } catch (err) {
+      setProblem(
+        getResponseStatus(err) === 400
+          ? 'Choose at least one role, then try again.'
+          : describeActionProblem(err).message
+      );
+      throw err;
+    }
   }, [roles, userOrgApi]);
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <h3 className="text-xl font-bold">Create one-time-use invitation link</h3>
       <h4>Grant the user these roles:</h4>
       <RoleDetailEditor
@@ -170,15 +212,22 @@ function InviteUserView() {
         field={rolesField}
         isValid
       />
-      <button
+      <PendingButton
         className={clsx(
           `rounded border px-4 py-2 text-sm font-bold`,
-          'border-indigo-600 bg-indigo-600 text-white'
+          'border-indigo-600 bg-indigo-600 text-white',
+          touchTarget,
+          focusRing
         )}
         onClick={handleCreateInvitation}
       >
         Create Invitation Link
-      </button>
+      </PendingButton>
+      {problem && (
+        <p role="alert" className="font-bold text-red-700">
+          The invitation wasn’t created. {problem}
+        </p>
+      )}
       <div>
         {invitations.map((invitation) => (
           <div key={invitation.token}>
@@ -188,6 +237,17 @@ function InviteUserView() {
           </div>
         ))}
       </div>
+      <button
+        type="button"
+        className={clsx(
+          'justify-self-end rounded border border-gray-400 px-4 py-2 text-sm font-bold text-gray-700',
+          touchTarget,
+          focusRing
+        )}
+        onClick={props.onClose}
+      >
+        Close
+      </button>
     </div>
   );
 }
@@ -216,10 +276,12 @@ function CopyValueButton(props: { value: string }) {
   }, [props.value]);
 
   return (
-    <div className="grid">
+    <div className="grid grid-cols-1">
       <button
         className={clsx(
-          'group flex items-center rounded  border text-xs',
+          'group flex min-w-0 items-center rounded border text-xs',
+          touchTarget,
+          focusRing,
           didCopy ? 'bg-green-50' : 'hover:bg-indigo-50 hover:underline'
         )}
         onClick={copyValueToClipboard}
