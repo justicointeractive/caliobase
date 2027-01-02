@@ -267,20 +267,23 @@ function EditorJs({
   ]);
 
   return (
-    <LabeledInput
-      value={hasBlocks}
-      label={props.label}
-      placeholder={props.placeholder}
-    >
-      {/* Without `isolate`, the text would slide over the page's header. */}
-      {/* this wrapper div is not only to add padding but also to preserve the full-width-ness inside 
+    // Keeps the text below the page's header when it scrolls, and puts an open
+    // list of blocks above it.
+    <div className="relative isolate [&:has([class*=popover--opened])]:z-[9]">
+      <LabeledInput
+        value={hasBlocks}
+        label={props.label}
+        placeholder={props.placeholder}
+      >
+        {/* this wrapper div is not only to add padding but also to preserve the full-width-ness inside 
           the grid that we lose with the max-w-none that follows it */}
-      <div className={clsx('isolate px-2 pt-3', editorTouchClasses)}>
-        <div className="prose relative mx-auto max-w-none">
-          <div ref={setHolder}></div>
+        <div className={clsx('px-2 pt-3', editorTouchClasses)}>
+          <div className="prose relative mx-auto max-w-none">
+            <div ref={setHolder}></div>
+          </div>
         </div>
-      </div>
-    </LabeledInput>
+      </LabeledInput>
+    </div>
   );
 }
 

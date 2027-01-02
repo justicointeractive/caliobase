@@ -39,7 +39,8 @@ function YesNoInput(props: {
   return (
     <div
       className={clsx(
-        'relative flex items-start gap-3 rounded border p-3',
+        // The box lies above its label, but not above the page's header.
+        'relative isolate flex items-start gap-3 rounded border p-3',
         'focus-within:ring-2 focus-within:ring-indigo-600',
         props.readOnly ? 'bg-gray-100' : 'bg-gray-50 hover:bg-indigo-50',
         !props.isValid && 'border-red-500 bg-red-50'

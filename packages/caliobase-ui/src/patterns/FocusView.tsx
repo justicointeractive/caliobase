@@ -52,9 +52,9 @@ export function FocusView(props: {
         <>
           {/* The space on the left is for the menu button. A title that doesn’t
               fit beside the buttons gets the whole line. */}
-          <div className="sticky top-[var(--caliobase-visible-top,0px)] z-[1] flex min-h-[60px] flex-wrap items-center justify-end gap-x-3 gap-y-2 bg-gray-100 py-2 pl-[68px] pr-3">
+          <div className="sticky top-[var(--caliobase-visible-top,0px)] z-[9] flex min-h-[60px] flex-wrap items-center justify-end gap-x-3 gap-y-2 bg-gray-100 py-2 pl-[68px] pr-3">
             <div className="min-w-0 max-w-full flex-auto">
-              <h3 className="truncate text-xs leading-tight text-gray-600">
+              <h3 className="w-0 min-w-full truncate text-xs leading-tight text-gray-600">
                 {props.preTitle}
               </h3>
               {title}
@@ -73,7 +73,7 @@ export function FocusView(props: {
           )}
         </>
       ) : (
-        <div className="sticky top-0 z-[1] flex items-end gap-3 bg-gray-100 p-3">
+        <div className="sticky top-0 z-[9] flex items-end gap-3 bg-gray-100 p-3">
           <div className="flex-1">
             <h3 className="text-sm font-light leading-tight text-gray-600">
               {props.preTitle}

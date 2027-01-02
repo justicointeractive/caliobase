@@ -1,9 +1,10 @@
 import { Locator, Page } from '@playwright/test';
+import { randomUUID } from 'crypto';
 import { expect, test } from './admin';
 import { send } from './api';
 import { findTooWide } from './measure';
 import { createInvitation, createMember } from './members';
-import { longTitle, picture } from './phoneScreens';
+import { picture } from './phoneScreens';
 import { token } from './session';
 
 // Each of these is done by touch alone.
@@ -56,7 +57,7 @@ test('resets a password', async ({ page }) => {
 });
 
 test('says when a password link no longer works', async ({ page }) => {
-  await page.goto('/forgotPassword?token=old');
+  await page.goto(`/forgotPassword?token=${randomUUID()}`);
   await page.getByLabel('New password').fill('made-up-password-3');
   await page.getByRole('button', { name: 'Save new password' }).tap();
   await expect(page.getByRole('alert')).toContainText(
@@ -90,9 +91,9 @@ test('opens and closes the menu', async ({ editScreen: { page } }) => {
 test('finds a record, changes it and saves from anywhere on the page', async ({
   api,
   editScreen,
-}, testInfo) => {
+}) => {
   const { page } = editScreen;
-  const name = `${longTitle} ${testInfo.project.name}`;
+  const name = `Supper and choir rehearsal ${randomUUID()}`;
   const blocks = Array.from({ length: 12 }, (_, index) => ({
     type: 'paragraph',
     data: { text: `Part ${index + 1} of the announcement.` },
@@ -114,6 +115,11 @@ test('finds a record, changes it and saves from anywhere on the page', async ({
   await page.keyboard.type(' Bring a dish.');
   await expect(editScreen.saveButton).toBeInViewport({ ratio: 1 });
   await expect(page.getByText('Bring a dish.')).toBeInViewport();
+  expect(await readTopElements(editScreen.saveButton)).toEqual([
+    true,
+    true,
+    true,
+  ]);
   await expectNotCovered(page.getByText('Bring a dish.'));
   await editScreen.saveButton.tap();
   await expect(editScreen.saved).toBeVisible();
@@ -152,6 +158,26 @@ test('the header follows the part of the page that an iPhone shows', async ({
   await expect.poll(readTop).toBeCloseTo(before, 0);
 });
 
+test('the page editor’s list of blocks lies above the page', async ({
+  api,
+  editScreen,
+}) => {
+  const { page } = editScreen;
+  const { id } = await api.create({
+    name: 'Supper',
+    blocks: { blocks: [{ type: 'paragraph', data: { text: 'Welcome.' } }] },
+  });
+  await editScreen.open(id);
+  await editScreen.content.first().tap();
+  await page.locator('.ce-toolbar__plus').tap();
+
+  const item = page.locator('[data-item-name]', { hasText: 'Heading' });
+  await item.scrollIntoViewIfNeeded();
+  await expect.poll(() => readTopElements(item)).toEqual([true, true, true]);
+  await item.tap();
+  await expect(item).toBeHidden();
+});
+
 test('adds, replaces and removes a picture', async ({ api, editScreen }) => {
   const { page } = editScreen;
   const { id } = await api.create({ name: 'Supper' });
@@ -180,7 +206,7 @@ test('links a record, and closes the search without choosing', async ({
   editScreen,
 }) => {
   const { page } = editScreen;
-  const name = `Choir ${Date.now()}`;
+  const name = `Choir ${randomUUID()}`;
   await send('POST', 'topic', token(), { name });
   const { id } = await api.create({ name: 'Concert' });
   await editScreen.open(id);
@@ -248,7 +274,7 @@ test('invites someone, who accepts', async ({
   await dialog.getByRole('button', { name: 'Close' }).tap();
   await expect(dialog).toBeHidden();
 
-  const email = `john.doe+${Date.now()}@example.com`;
+  const email = `john.doe+${randomUUID()}@example.com`;
   const context = await browser.newContext({
     viewport: page.viewportSize(),
     hasTouch: true,
@@ -294,7 +320,7 @@ test('changes what a person may do', async ({ editScreen }) => {
 test('creates and revokes a machine token', async ({
   editScreen: { page },
 }, testInfo) => {
-  const name = `Newsletter ${testInfo.project.name} ${Date.now()}`;
+  const name = `Newsletter ${testInfo.project.name} ${randomUUID()}`;
   await page.goto('/machine-tokens');
   await page.getByRole('button', { name: 'Create Machine Token' }).tap();
   await page.getByLabel('Token name').fill(name);
@@ -336,6 +362,18 @@ test('a site’s wide content scrolls in its own box', async ({
   await lastDate.scrollIntoViewIfNeeded();
   await expect(lastDate).toBeInViewport({ ratio: 1 });
 });
+
+/** Whether nothing else lies over the left, middle and right of an element. */
+async function readTopElements(element: Locator) {
+  return await element.evaluate((node) => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return [0.1, 0.5, 0.9].map((part) =>
+      node.contains(
+        document.elementFromPoint(left + width * part, top + height / 2)
+      )
+    );
+  });
+}
 
 async function readPageWidth(page: Page) {
   return await page.evaluate(() => document.documentElement.scrollWidth);
