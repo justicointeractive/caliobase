@@ -2,7 +2,7 @@ import { Locator, Page } from '@playwright/test';
 import { randomUUID } from 'crypto';
 import { expect, test } from './admin';
 import { send } from './api';
-import { findTooWide } from './measure';
+import { findTooWide, waitForAnimations } from './measure';
 import { createInvitation, createMember } from './members';
 import { picture } from './phoneScreens';
 import { token } from './session';
@@ -257,6 +257,7 @@ test('turning the phone keeps what was typed', async ({ api, editScreen }) => {
     await page.setViewportSize(size);
     await expect(editScreen.name).toHaveValue('Fall potluck');
     await expect(editScreen.saveButton).toBeInViewport({ ratio: 1 });
+    await waitForAnimations(page);
     expect(await findTooWide(page)).toEqual([]);
   }
 });

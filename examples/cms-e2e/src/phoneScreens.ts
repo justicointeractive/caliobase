@@ -2,6 +2,7 @@ import { Page } from '@playwright/test';
 import { randomUUID } from 'crypto';
 import { EditScreen, ExampleApi, expect } from './admin';
 import { send } from './api';
+import { waitForAnimations } from './measure';
 import { createInvitation, createMember } from './members';
 import { expireSession, signIn, token } from './session';
 
@@ -117,7 +118,6 @@ export const screens: Screen[] = [
       await page.getByRole('button', { name: 'Open menu' }).waitFor();
       await editScreen.openMenu();
       await page.getByRole('link', { name: 'Examples' }).waitFor();
-      await page.waitForTimeout(300);
     },
   },
   {
@@ -538,4 +538,5 @@ export async function openScreen(screen: Screen, setup: Setup) {
     await signIn(setup.page);
   }
   await screen.open(setup);
+  await waitForAnimations(setup.page);
 }

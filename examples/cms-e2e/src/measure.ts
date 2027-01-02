@@ -2,6 +2,34 @@ import AxeBuilder from '@axe-core/playwright';
 import { Page } from '@playwright/test';
 
 /**
+ * Waits until nothing on the page moves any more, apart from endless animations
+ * such as a spinner. A fixed wait can be too short, because a busy browser
+ * sometimes draws nothing for longer than that.
+ */
+export async function waitForAnimations(page: Page) {
+  await page.evaluate(async () => {
+    // One that is about to start may need a frame or two.
+    for (let stillFrames = 0; stillFrames < 3; stillFrames++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const moving = document
+        .getAnimations()
+        .filter(
+          ({ playState, effect }) =>
+            playState === 'running' &&
+            effect?.getComputedTiming().endTime !== Infinity
+        );
+      if (moving.length > 0) {
+        // A canceled one rejects, and is over as well.
+        await Promise.all(
+          moving.map(({ finished }) => finished.catch(() => undefined))
+        );
+        stillFrames = -1;
+      }
+    }
+  });
+}
+
+/**
  * What would make a person scroll sideways. A box of its own that scrolls is
  * fine for a site's wide content, but only when `allowScrollingBoxes` is set.
  */

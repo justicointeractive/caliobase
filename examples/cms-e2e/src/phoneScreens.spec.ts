@@ -3,6 +3,7 @@ import {
   findAccessibilityProblems,
   findHardToTouch,
   findTooWide,
+  waitForAnimations,
 } from './measure';
 import { openScreen, screens } from './phoneScreens';
 
@@ -20,3 +21,31 @@ for (const screen of screens) {
       .toEqual([]);
   });
 }
+
+test('a measurement waits until the page stops moving', async ({ page }) => {
+  await page.setContent(`
+    <style>
+      body { margin: 0 }
+      div { width: 100px; height: 20px; transition: transform 500ms }
+      .away { transform: translateX(-100px) }
+      .spinner { animation: spin 1s linear infinite }
+      @keyframes spin { to { transform: rotate(360deg) } }
+    </style>
+    <div class="spinner"></div>
+    <div class="away" id="menu"></div>
+    <div class="away" id="canceled"></div>
+  `);
+  await page.evaluate(() => {
+    requestAnimationFrame(() => {
+      for (const element of Array.from(document.querySelectorAll('.away'))) {
+        element.classList.remove('away');
+      }
+      setTimeout(() => document.getElementById('canceled')?.remove(), 100);
+    });
+  });
+
+  await waitForAnimations(page);
+
+  const box = await page.locator('#menu').boundingBox();
+  expect(box?.x).toBe(0);
+});
