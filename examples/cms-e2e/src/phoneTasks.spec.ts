@@ -90,16 +90,17 @@ test('opens and closes the menu', async ({ editScreen: { page } }) => {
 test('finds a record, changes it and saves from anywhere on the page', async ({
   api,
   editScreen,
-}) => {
+}, testInfo) => {
   const { page } = editScreen;
+  const name = `${longTitle} ${testInfo.project.name}`;
   const blocks = Array.from({ length: 12 }, (_, index) => ({
     type: 'paragraph',
     data: { text: `Part ${index + 1} of the announcement.` },
   }));
-  const { id } = await api.create({ name: longTitle, blocks: { blocks } });
+  const { id } = await api.create({ name, blocks: { blocks } });
 
   await page.goto('/content-editor/example');
-  await page.getByRole('button', { name: longTitle }).tap();
+  await page.getByRole('button', { name }).tap();
   await editScreen.content.last().scrollIntoViewIfNeeded();
   await editScreen.content.last().tap();
   await page.keyboard.press('End');
@@ -298,7 +299,7 @@ test('creates and revokes a machine token', async ({
   await page.getByRole('button', { name: 'Create Machine Token' }).tap();
   await page.getByLabel('Token name').fill(name);
   await page.getByRole('button', { name: 'Create Token' }).tap();
-  await page.getByRole('button', { name: 'Done' }).tap();
+  await page.getByRole('button', { name: 'Done', exact: true }).tap();
 
   const item = page
     .getByRole('listitem')
