@@ -20,9 +20,14 @@ import {
 import { Api, Image } from '@caliobase/examples-client';
 import type { OutputData } from '@editorjs/editorjs';
 import { faObjectGroup } from '@fortawesome/free-regular-svg-icons';
-import { faTag, faTents } from '@fortawesome/free-solid-svg-icons';
+import {
+  faChartColumn,
+  faTag,
+  faTents,
+} from '@fortawesome/free-solid-svg-icons';
 import { ComponentProps } from 'react';
 import { RouteObject } from 'react-router-dom';
+import { Attendance, DateRange } from './attendance';
 import { TestDialog } from './test-dialog';
 
 const idField: ContentFieldInput<'id', string, unknown> = {
@@ -87,6 +92,11 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
     label: 'Test Dialog',
     menuItemIcon: faTents,
     to: 'test-dialog',
+  })
+  .addMenuItem({
+    label: 'Attendance',
+    menuItemIcon: faChartColumn,
+    to: 'attendance',
   })
   .addProfileType('organizationProfile', {
     fields: [
@@ -188,11 +198,18 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
       },
     ],
     menuItemIcon: faTag,
+    accessories: () => <DateRange />,
   })
   .build();
 
 const routes: RouteObject[] = [
-  { path: '/', children: [{ path: 'test-dialog', element: <TestDialog /> }] },
+  {
+    path: '/',
+    children: [
+      { path: 'test-dialog', element: <TestDialog /> },
+      { path: 'attendance', element: <Attendance /> },
+    ],
+  },
 ];
 
 export function App() {
