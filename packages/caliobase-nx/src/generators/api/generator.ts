@@ -2,7 +2,6 @@ import {
   formatFiles,
   generateFiles,
   GeneratorCallback,
-  getWorkspaceLayout,
   names,
   offsetFromRoot,
   runTasksInSerial,
@@ -11,38 +10,15 @@ import {
 import { applicationGenerator } from '@nx/nest/src/generators/application/application';
 import * as path from 'path';
 import { modifyProjectConfiguration } from '../../lib/modifyProjectConfiguration';
-import { addDependencyVersionsToPackageJson } from '../../lib/versions';
+import { resolveProject } from '../../lib/resolveProject';
+import { addApiOverrides, rememberDependencies } from '../../lib/versions';
+import { addLocalEnv } from './localEnv';
 import { ApiGeneratorSchema } from './schema';
 import assert = require('assert');
 
 interface NormalizedSchema extends ApiGeneratorSchema {
   projectName: string;
   projectRoot: string;
-  projectDirectory: string;
-  parsedTags: string[];
-}
-
-function normalizeOptions(
-  tree: Tree,
-  options: ApiGeneratorSchema
-): NormalizedSchema {
-  const name = names(options.name).fileName;
-  const projectDirectory = options.directory
-    ? `${names(options.directory).fileName}/${name}`
-    : name;
-  const projectName = projectDirectory.replace(new RegExp('/', 'g'), '-');
-  const projectRoot = `${getWorkspaceLayout(tree).appsDir}/${projectDirectory}`;
-  const parsedTags = options.tags
-    ? options.tags.split(',').map((s) => s.trim())
-    : [];
-
-  return {
-    ...options,
-    projectName,
-    projectRoot,
-    projectDirectory,
-    parsedTags,
-  };
 }
 
 function addFiles(tree: Tree, options: NormalizedSchema) {
@@ -64,11 +40,17 @@ function addFiles(tree: Tree, options: NormalizedSchema) {
 export default async function (tree: Tree, options: ApiGeneratorSchema) {
   const tasks: GeneratorCallback[] = [];
 
-  const normalizedOptions = normalizeOptions(tree, options);
+  const normalizedOptions = {
+    ...options,
+    ...resolveProject(tree, options, 'apps'),
+  };
+  const addDependencyVersionsToPackageJson = rememberDependencies(tree);
 
   await applicationGenerator(tree, {
     name: normalizedOptions.projectName,
     directory: normalizedOptions.projectRoot,
+    // Nx's test waits on port 3000, which is not where this API runs.
+    e2eTestRunner: 'none',
   });
 
   addFiles(tree, normalizedOptions);
@@ -84,7 +66,6 @@ export default async function (tree: Tree, options: ApiGeneratorSchema) {
 
   tasks.push(
     addDependencyVersionsToPackageJson(
-      tree,
       [
         'nodemailer',
         '@caliobase/caliobase',
@@ -92,11 +73,20 @@ export default async function (tree: Tree, options: ApiGeneratorSchema) {
         '@nestjs/common',
         '@nestjs/core',
         '@nestjs/platform-express',
+        '@nestjs/typeorm',
         '@aws-sdk/client-sesv2',
+        'class-transformer',
+        'class-validator',
+        'pg',
+        'react',
+        'react-dom',
+        'typeorm',
       ],
       ['@nestjs/schematics', '@nestjs/testing']
     )
   );
+  addApiOverrides(tree);
+  addLocalEnv(tree, normalizedOptions.projectRoot);
 
   await formatFiles(tree);
 

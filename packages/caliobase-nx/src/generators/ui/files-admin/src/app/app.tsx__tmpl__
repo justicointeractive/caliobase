@@ -1,0 +1,51 @@
+import {
+  CaliobaseUI,
+  CaliobaseUiConfigurationBuilder,
+  TextValueEditor,
+} from '@caliobase/caliobase-ui';
+import type { RouteObject } from 'react-router-dom';
+import { Api } from '<%= clientImportPath %>';
+
+const configuration = new CaliobaseUiConfigurationBuilder(Api, {
+  baseUrl: '',
+  frontEndBaseUrl: '',
+  preferredLoginMethod: 'password',
+})
+  // These match the profile entities in the API project.
+  .addProfileType('organizationProfile', {
+    fields: [
+      {
+        label: 'Name',
+        property: 'name',
+        defaultValue: () => '',
+        editor: TextValueEditor,
+      },
+    ],
+  })
+  .addProfileType('userProfile', {
+    fields: [
+      {
+        label: 'First Name',
+        property: 'firstName',
+        defaultValue: () => '',
+        editor: TextValueEditor,
+      },
+      {
+        label: 'Last Name',
+        property: 'lastName',
+        defaultValue: () => '',
+        editor: TextValueEditor,
+      },
+    ],
+  })
+  // Add your own content types here with .addEntity().
+  .build();
+
+// Add your own pages here.
+const routes: RouteObject[] = [];
+
+export function App() {
+  return <CaliobaseUI configuration={configuration} routes={routes} />;
+}
+
+export default App;

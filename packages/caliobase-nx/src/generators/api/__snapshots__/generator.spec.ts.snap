@@ -120,6 +120,8 @@ export class AppModule {
 
         CaliobaseModule.forRootAsync({
           allowCreateOwnOrganizations: true,
+          // Add a provider to let people sign in with a social account.
+          socialProviders: [],
           urls: {
             forgotPassword: \`https://\${envVars.cmsHostname}/forgotPassword?token=\${TOKEN_TOKEN}\`,
           },
@@ -192,11 +194,49 @@ export class UserProfile extends AbstractUserProfile {
 "
 `;
 
+exports[`api generator should run successfully: apps/api/src/lib/postgres-migration-lock.ts 1`] = `
+"import { DataSource } from 'typeorm';
+
+const lockName = 'caliobase-migrations';
+
+/** Makes copies of the API that start together run migrations one at a time. */
+export class PostgresMigrationLock {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async acquire() {
+    // Postgres ties the lock to one connection, so keep it until release.
+    const connection = this.dataSource.createQueryRunner();
+    try {
+      await connection.query('SELECT pg_advisory_lock(hashtext($1))', [
+        lockName,
+      ]);
+    } catch (error) {
+      await connection.release();
+      throw error;
+    }
+    return {
+      release: async () => {
+        try {
+          await connection.query('SELECT pg_advisory_unlock(hashtext($1))', [
+            lockName,
+          ]);
+        } finally {
+          await connection.release();
+        }
+      },
+    };
+  }
+}
+"
+`;
+
 exports[`api generator should run successfully: apps/api/src/main.ts 1`] = `
 "import { CaliobaseModule } from '@caliobase/caliobase';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { DataSource } from 'typeorm';
 import { AppModule } from './app/app.module';
+import { PostgresMigrationLock } from './lib/postgres-migration-lock';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule.forRootAsync(), {
@@ -208,7 +248,8 @@ async function bootstrap() {
 
   await CaliobaseModule.bootstrap(app, {
     migration: {
-      migrationsDir: './apps/apps-api/migrations',
+      migrationsDir: './apps/api/migrations',
+      lock: new PostgresMigrationLock(app.get(DataSource)),
     },
   });
 
@@ -232,19 +273,25 @@ exports[`api generator should run successfully: package.json 1`] = `
   "dependencies": {
     "@aws-sdk/client-sesv2": "^3.1000.0",
     "@caliobase/caliobase": "*",
-    "@nestjs/common": "^11.0.0",
-    "@nestjs/core": "^11.0.0",
-    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/common": "10.4.22",
+    "@nestjs/core": "10.4.22",
+    "@nestjs/platform-express": "10.4.22",
     "@nestjs/swagger": "7.4.2",
-    "axios": "^1.6.0",
+    "@nestjs/typeorm": "^10.0.2",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.4",
     "nodemailer": "^10.1.4",
+    "pg": "^8.7.3",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
     "reflect-metadata": "^0.1.13",
     "rxjs": "^7.8.0",
-    "tslib": "^2.3.0"
+    "tslib": "^2.3.0",
+    "typeorm": "^0.3.31"
   },
   "devDependencies": {
-    "@nestjs/schematics": "11.0.5",
-    "@nestjs/testing": "^11.0.0",
+    "@nestjs/schematics": "~11.0.5",
+    "@nestjs/testing": "10.4.22",
     "@nx/eslint": "21.2.3",
     "@nx/eslint-plugin": "21.2.3",
     "@nx/jest": "21.2.3",
@@ -268,6 +315,23 @@ exports[`api generator should run successfully: package.json 1`] = `
     "ts-jest": "^29.1.0",
     "ts-node": "10.9.1",
     "typescript": "~5.8.2"
+  },
+  "overrides": {
+    "@nestjs/platform-express": {
+      "multer": "^2.5.0",
+      "body-parser": "^1.20.9",
+      "express": "^4.22.3"
+    },
+    "@nestjs/swagger": {
+      "js-yaml": "^4.3.3",
+      "lodash": "^4.18.1"
+    },
+    "@nestjs/microservices": {
+      "ioredis": "^5.0.4"
+    },
+    "editorconfig": {
+      "minimatch": "^9.0.9"
+    }
   }
 }
 "

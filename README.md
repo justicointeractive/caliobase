@@ -2,6 +2,7 @@
 
 ## Documentation
 
+- [Start a new site](packages/caliobase-nx/README.md) — create a project with a Caliobase API and admin, and run it on your computer.
 - [Deploying Caliobase-backed sites](docs/deploying-caliobase-backed-sites.md) — app-repo infrastructure pattern for public sites backed by Caliobase, including shared ALB routing, shared Postgres, JWT keypairs, CloudFront behaviors, machine-token handling, and regression coverage.
 
 This project was generated using [Nx](https://nx.dev).

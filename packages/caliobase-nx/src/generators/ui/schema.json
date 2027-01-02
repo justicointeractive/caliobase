@@ -13,6 +13,10 @@
       },
       "x-prompt": "What name would you like to use?"
     },
+    "clientProjectName": {
+      "type": "string",
+      "description": "The project with the generated API client that the admin uses. Not needed when the workspace has only one."
+    },
     "tags": {
       "type": "string",
       "description": "Add tags to the project (used for linting)",
@@ -24,7 +28,5 @@
       "alias": "d"
     }
   },
-  "required": [
-    "name"
-  ]
+  "required": ["name"]
 }

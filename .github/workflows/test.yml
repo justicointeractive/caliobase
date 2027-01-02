@@ -80,3 +80,30 @@ jobs:
       run: |
         cd packages/test-infra
         docker compose down -v
+
+  new-site:
+    # Uses the latest npm packages a new site would get, so a release elsewhere
+    # can break it. Branch protection doesn't require it.
+    name: New site from the README
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: 'npm'
+    - run: npm ci
+    - run: npm run build
+    - run: npm run test:new-site
+      env:
+        NEW_SITE_PG_CONNECTION_STRING: postgresql://postgres:postgres@localhost:5432/postgres

@@ -482,15 +482,27 @@ nothing by itself.
 }
 ```
 
-**If a Docker image installs from a `package.json` that Nx generates**, copy the
-overrides into that file too, because Nx leaves them out. Otherwise `npm ci` stops
-there, and says that `package.json` and `package-lock.json` aren't in sync. Run
-this after the build, from the root of the repository:
+**In a Docker image,** install from the project's own `package.json` and lockfile.
+They already have the overrides, so neither the Dockerfile nor your CI has to add
+them:
 
-```sh
-overrides="$(npm pkg get overrides)"
-(cd dist/apps/api && npm pkg set --json "overrides=$overrides")
+```dockerfile
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 ```
+
+[Put the API in an image](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase-nx/README.md#put-the-api-in-an-image)
+has the whole file.
+
+An image can also install from the `package.json` and lockfile that Nx writes to
+`dist` with `generatePackageJson`. Then `npm ci` needs two things from Nx:
+
+- **The overrides.** Nx 19.7 and later copy them from the root `package.json`. With
+  an older Nx, also put them in the app's own `package.json`, such as
+  `apps/api/package.json`. Nx starts from that file and keeps them.
+- **The packages that they change.** Nx before 22.6.5 can leave those out of the
+  lockfile. `npm ci` then stops and lists them as missing. Install from the
+  project's own files instead.
 
 ## Public app content access
 
