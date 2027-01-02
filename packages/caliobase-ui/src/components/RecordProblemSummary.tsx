@@ -64,7 +64,7 @@ export function RecordProblemSummary({
               <button
                 type="button"
                 className={clsx(
-                  'rounded text-left align-top font-bold text-red-800 underline',
+                  'inline-flex items-center rounded text-left font-bold text-red-800 underline',
                   touchTarget,
                   focusRing
                 )}
