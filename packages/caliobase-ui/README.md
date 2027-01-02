@@ -8,6 +8,35 @@ Version 0.5 needs `react-router-dom` `^7.18.3` from the site. See
 [Upgrading from 0.8](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase/README.md#upgrading-from-08)
 in the API's guide.
 
+## The admin brings its own router
+
+The site and the admin share one copy of React Router, and React Router refuses
+a router inside another one. Don't put a `BrowserRouter` or `RouterProvider`
+around `CaliobaseUI` or `CaliobaseProviders`: the admin stops with an error, and
+the page stays blank.
+
+- **To read the address above the admin**, use `window.location`. It doesn't
+  render again when the address changes. A component that has to follow the
+  address goes inside the admin, where `useLocation()` works. Addresses there
+  leave out `uiBasePath`.
+- **A page that works outside the admin**, such as a public shared link, needs a
+  router of its own beside the admin, not around it:
+
+  ```tsx
+  export function App() {
+    if (window.location.pathname.startsWith('/shared/')) {
+      return (
+        <BrowserRouter>
+          <SharedPage />
+        </BrowserRouter>
+      );
+    }
+    return <CaliobaseUI configuration={appConfig} routes={routes} />;
+  }
+  ```
+
+  Link between the two with a plain `<a href>`, which loads the page again.
+
 ## Mounting the UI below a subdirectory
 
 `CaliobaseUI` is root-hosted by default. If the CMS is served below a path such as `/cms`, pass `uiBasePath` when building the configuration so React Router generates and matches links under that mount point:

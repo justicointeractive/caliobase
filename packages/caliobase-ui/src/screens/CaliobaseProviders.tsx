@@ -11,6 +11,7 @@ import ModalContainer from 'react-modal-promise';
 import {
   createBrowserRouter,
   RouterProvider,
+  useInRouterContext,
   useRouteError,
 } from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
@@ -58,6 +59,12 @@ export function CaliobaseProviders<T extends ICaliobaseApi>({
     }),
     [caliobaseUiConfiguration, api, root, reloadRoot]
   );
+
+  if (useInRouterContext()) {
+    throw new Error(
+      'The admin brings its own router. Remove the one around CaliobaseProviders or CaliobaseUI.'
+    );
+  }
 
   return (
     <ApiContextProvider context={context}>

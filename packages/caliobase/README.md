@@ -405,6 +405,22 @@ version shown:
 `npm ls react typeorm class-validator @nestjs/common` should then show one version
 of each.
 
+### A site with its own router around the admin
+
+The admin brings its own router. Up to 0.4 it also installed its own copy of
+React Router, so a site could have another router around it. From admin 0.5 they
+share one copy, and React Router refuses a router inside another one. **The site
+stays blank until its own router is removed** from around `CaliobaseUI` or
+`CaliobaseProviders`. The browser's console shows one of these:
+
+- Admin 0.5.0: "You cannot render a \<Router> inside another \<Router>."
+- Admin 0.5.1 and later: "The admin brings its own router."
+
+To read the address above the admin, use `window.location`. A page that has to
+work outside the admin, such as a public shared link, needs a router of its own
+beside the admin, not around it. The admin's README has
+[an example](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase-ui/README.md#the-admin-brings-its-own-router).
+
 ### Code that the newer packages refuse
 
 - **TypeORM** refuses an empty condition: `repository.delete({})` and

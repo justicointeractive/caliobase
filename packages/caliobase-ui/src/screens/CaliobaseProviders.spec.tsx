@@ -89,7 +89,7 @@ describe('CaliobaseProviders', () => {
     ).toThrow('broken screen');
   });
 
-  it("does not open inside the site's own router", () => {
+  it('asks a site to remove its own router around the admin', () => {
     window.history.replaceState(null, '', '/');
     const configuration = new CaliobaseUiConfigurationBuilder(TestApi, {
       baseUrl: '',
@@ -106,6 +106,8 @@ describe('CaliobaseProviders', () => {
           </CaliobaseProviders>
         </BrowserRouter>
       )
-    ).toThrow('You cannot render a <Router> inside another <Router>');
+    ).toThrow(
+      'The admin brings its own router. Remove the one around CaliobaseProviders or CaliobaseUI.'
+    );
   });
 });
