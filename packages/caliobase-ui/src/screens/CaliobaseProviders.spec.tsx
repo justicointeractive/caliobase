@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { BrowserRouter, Link } from 'react-router-dom';
 import { CaliobaseUiConfigurationBuilder } from '../lib/CaliobaseUiConfiguration.builder';
 import type { ICaliobaseApi } from '../lib/ICaliobaseApi';
 import type { Constructor, ICaliobaseApiProps } from '../lib/types';
@@ -87,5 +87,25 @@ describe('CaliobaseProviders', () => {
         </CaliobaseProviders>
       )
     ).toThrow('broken screen');
+  });
+
+  it("does not open inside the site's own router", () => {
+    window.history.replaceState(null, '', '/');
+    const configuration = new CaliobaseUiConfigurationBuilder(TestApi, {
+      baseUrl: '',
+      frontEndBaseUrl: '',
+      preferredLoginMethod: 'password',
+    }).build();
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    expect(() =>
+      render(
+        <BrowserRouter>
+          <CaliobaseProviders configuration={configuration}>
+            <Link to="/content-editor/page">Content</Link>
+          </CaliobaseProviders>
+        </BrowserRouter>
+      )
+    ).toThrow('You cannot render a <Router> inside another <Router>');
   });
 });
