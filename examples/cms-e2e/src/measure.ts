@@ -151,6 +151,49 @@ export async function findHardToTouch(page: Page) {
   });
 }
 
+/**
+ * Fields whose big label lies over something that the field shows. Some always
+ * show something: an empty date says `mm/dd/yyyy`.
+ */
+export async function findCoveredText(page: Page) {
+  return await page.evaluate(() => {
+    const alwaysShow =
+      /^(date|datetime-local|time|month|week|color|range|file)$/;
+    const showsSomething = (field: Element) =>
+      field instanceof HTMLButtonElement
+        ? Array.from(field.querySelectorAll('div')).some((part) =>
+            Array.from(part.childNodes).some(
+              (node) => node.nodeType === 3 && node.textContent?.trim()
+            )
+          )
+        : alwaysShow.test((field as HTMLInputElement).type) ||
+          (field as HTMLInputElement).value !== '';
+
+    return Array.from(document.querySelectorAll('span[aria-hidden]')).flatMap(
+      (label) => {
+        const field = label.parentElement?.querySelector(
+          ':scope > div > :is(input, textarea, button)'
+        );
+        if (
+          !field ||
+          !showsSomething(field) ||
+          getComputedStyle(label).opacity === '0'
+        ) {
+          return [];
+        }
+        // The small label is above the text, in the field's padding.
+        const box = label.getBoundingClientRect();
+        const text =
+          field.getBoundingClientRect().top +
+          parseFloat(getComputedStyle(field).paddingTop);
+        return box.top + box.height / 2 > text
+          ? [`${label.textContent} covers its field`]
+          : [];
+      }
+    );
+  });
+}
+
 export async function findAccessibilityProblems(page: Page) {
   const { violations } = await new AxeBuilder({ page })
     // Editor.js moves through its list with the arrow keys instead.

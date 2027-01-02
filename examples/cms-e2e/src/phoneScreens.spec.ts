@@ -1,6 +1,7 @@
 import { EditScreen, expect, test } from './admin';
 import {
   findAccessibilityProblems,
+  findCoveredText,
   findHardToTouch,
   findTooWide,
   waitForAnimations,
@@ -16,6 +17,7 @@ for (const screen of screens) {
       .soft(await findTooWide(page, screen.hasWideContent), 'too wide')
       .toEqual([]);
     expect.soft(await findHardToTouch(page), 'hard to touch').toEqual([]);
+    expect.soft(await findCoveredText(page), 'covered').toEqual([]);
     expect
       .soft(await findAccessibilityProblems(page), 'accessibility')
       .toEqual([]);
