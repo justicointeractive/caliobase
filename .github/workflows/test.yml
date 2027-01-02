@@ -55,7 +55,7 @@ jobs:
     - name: Run browser tests
       if: matrix.node-version == '20'
       run: |
-        npx playwright install --with-deps chromium
+        npx playwright install --with-deps chromium webkit
         npm run e2e
       
     - name: Keep browser test results

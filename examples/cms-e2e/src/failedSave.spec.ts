@@ -1,6 +1,7 @@
 import { expect, pdf, test } from './admin';
 import { secretary } from './people';
 import { createExpiredToken, expireSession } from './session';
+import { storage } from './storage';
 
 const exampleRequests = '**/api/example/**';
 
@@ -187,7 +188,7 @@ test('tries a failed upload again', async ({ api, editScreen }) => {
   await (await fileWindow).setFiles(pdf('Menu.pdf'));
 
   await editScreen.page.route(
-    (url) => url.port === '9000',
+    (url) => url.href.startsWith(storage.endpoint),
     (route) => route.abort(),
     { times: 1 }
   );

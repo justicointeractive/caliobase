@@ -7,9 +7,10 @@ type ExampleValues = {
   topic?: { id: string } | null;
   isPublished?: boolean;
   startTime?: string | null;
+  blocks?: object;
 };
 
-type StoredExample = ExampleValues & {
+type StoredExample = Omit<ExampleValues, 'blocks'> & {
   id: string;
   version: number;
   blocks: { blocks: { data: { text: string } }[] } | null;

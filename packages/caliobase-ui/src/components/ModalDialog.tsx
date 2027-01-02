@@ -57,7 +57,7 @@ export function ModalDialog({
         {open && (
           <FloatingOverlay
             lockScroll
-            className="z-20 grid place-items-center bg-gray-800/80 p-3"
+            className="z-20 grid grid-cols-1 place-items-center overscroll-contain bg-gray-800/80 p-3"
             onPointerEnterCapture={undefined}
             onPointerLeaveCapture={undefined}
             onClick={(e) => {
@@ -68,7 +68,7 @@ export function ModalDialog({
           >
             <FloatingFocusManager context={context} initialFocus={initialFocus}>
               <div
-                className="grid gap-3 rounded bg-white p-3 text-gray-800 shadow-2xl"
+                className="grid max-w-full grid-cols-1 gap-3 rounded bg-white p-3 text-gray-800 shadow-2xl"
                 {...getFloatingProps({ ref: floating, ...ariaProps })}
               >
                 {children}

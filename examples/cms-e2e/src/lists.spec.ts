@@ -115,7 +115,7 @@ test('an empty list offers to create a record', async ({
   for (const width of widths(testInfo)) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/content-editor/topic');
-    await expect(page.getByText('No Topics Found')).toBeVisible();
+    await expect(page.getByText('No Topics yet')).toBeVisible();
     await expectNoSidewaysScroll(page, width);
     await page.screenshot({ path: testInfo.outputPath(`empty-${width}.png`) });
 

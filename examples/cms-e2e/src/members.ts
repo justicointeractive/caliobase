@@ -4,6 +4,16 @@ import { token } from './session';
 
 type Member = { organizationId: string; userId: string; roles: string[] };
 
+export async function createInvitation(role: 'writer' | 'guest') {
+  const invitation = await send<{ token: string }>(
+    'POST',
+    'organization/invitation',
+    token(),
+    { roles: [role] }
+  );
+  return invitation.token;
+}
+
 /** Adds another person to the website, as an invitation link does. */
 export async function createMember(role: 'writer' | 'guest') {
   const person = {
@@ -11,12 +21,7 @@ export async function createMember(role: 'writer' | 'guest') {
     password: 'made-up-password-2',
     profile: { firstName: 'John', lastName: 'Doe' },
   };
-  const invitation = await send<{ token: string }>(
-    'POST',
-    'organization/invitation',
-    token(),
-    { roles: [role] }
-  );
+  const invitation = await createInvitation(role);
   const user = await send<{ accessToken: string }>(
     'POST',
     'auth/user/create',
@@ -25,7 +30,7 @@ export async function createMember(role: 'writer' | 'guest') {
   );
   const member = await send<Member>(
     'POST',
-    `organization/invitation/${invitation.token}/claim`,
+    `organization/invitation/${invitation}/claim`,
     user.accessToken
   );
   const session = await send<{ accessToken: string }>(
@@ -37,6 +42,7 @@ export async function createMember(role: 'writer' | 'guest') {
 
   return {
     ...member,
+    email: person.email,
     password: person.password,
     token: session.accessToken,
     readRoles: async () => {

@@ -1,3 +1,5 @@
+import clsx from 'clsx';
+import { touchTarget } from '../../lib/touch';
 import { PartialComponentApplication } from '../PartialComponentApplication';
 import { SelectInput } from '../SelectInput';
 
@@ -20,7 +22,7 @@ export function Pagination<T>({
 
   return (
     <div className="flex flex-wrap items-center gap-3 md:flex-nowrap">
-      <div className="text-sm text-gray-600">
+      <div className="flex-[1_1_12rem] text-sm text-gray-600 md:flex-none">
         <SelectInput
           value={itemsPerPage}
           onChange={onItemsPerPageChange}
@@ -32,10 +34,10 @@ export function Pagination<T>({
           )}
         />
       </div>
-      <div className="text-sm text-gray-500 md:ml-auto">
+      <div className="text-sm text-gray-600 md:ml-auto">
         {list.count} total items
       </div>
-      <div className="ml-auto flex items-stretch md:ml-0">
+      <div className="flex w-full items-stretch md:w-auto">
         <PaginationButton
           aria-label="First page"
           onClick={() => onCurrentPageChange(0)}
@@ -50,7 +52,7 @@ export function Pagination<T>({
         >
           &lsaquo;
         </PaginationButton>
-        <div className="-mr-px flex items-center border bg-gray-100 px-2 py-1 text-xs text-gray-600">
+        <div className="-mr-px flex flex-1 items-center justify-center border bg-gray-100 px-2 py-1 text-sm text-gray-700 md:flex-none md:text-xs md:text-gray-600">
           Page {currentPage + 1} of {totalPages}
         </div>
         <PaginationButton
@@ -77,7 +79,10 @@ const PaginationButton: PartialComponentApplication<'button'> = ({
   ...props
 }) => (
   <button
-    className="-mr-px border px-3 py-2 text-indigo-900 first:rounded-l last:rounded-r enabled:hover:bg-gray-100 disabled:text-gray-300 md:px-2 md:py-1"
+    className={clsx(
+      '-mr-px border px-3 py-2 text-indigo-900 first:rounded-l last:rounded-r enabled:hover:bg-gray-100 disabled:text-gray-300 md:px-2 md:py-1',
+      touchTarget
+    )}
     {...props}
   >
     <div className="-mt-[0.125em]">{children}</div>

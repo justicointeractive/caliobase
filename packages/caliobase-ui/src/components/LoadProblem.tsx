@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { focusRing } from '../lib/focusRing';
 import { describeLoadProblem } from '../lib/loadProblem';
+import { touchTarget } from '../lib/touch';
 
 /** Takes the place of a list or a record that couldn't be opened. */
 export function LoadProblem({
@@ -23,6 +24,7 @@ export function LoadProblem({
           type="button"
           className={clsx(
             'rounded bg-indigo-600 px-4 py-2 text-sm font-bold text-white',
+            touchTarget,
             focusRing
           )}
           onClick={onTryAgain}

@@ -21,8 +21,13 @@ export function useFileDrop({
       input.type = 'file';
       input.accept = acceptTypes;
       input.onchange = () => {
+        input.remove();
         onChange(input.files ? Array.from(input.files) : null);
       };
+      input.addEventListener('cancel', () => input.remove());
+      // Safari can forget an input that isn't part of the page.
+      input.hidden = true;
+      document.body.append(input);
       input.click();
     },
     [acceptTypes, onChange]

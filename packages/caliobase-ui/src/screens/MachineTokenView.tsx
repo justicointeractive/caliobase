@@ -12,7 +12,9 @@ import { ModalDialog } from '../components/ModalDialog';
 import { RoleDetailEditor } from '../components/data/RoleDetailEditor';
 import { useUserContext } from '../context/UserContext';
 import { useLoaded } from '../hooks/useLoaded';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { rolesField } from '../lib/commonFields';
+import { focusRing } from '../lib/focusRing';
 import { ICaliobaseApi } from '../lib/ICaliobaseApi';
 import { describeActionProblem } from '../lib/loadProblem';
 import {
@@ -21,6 +23,7 @@ import {
   CaliobaseMachineTokenRole,
   CaliobaseMachineTokenSummary,
 } from '../lib/types';
+import { phoneQuery, touchTarget } from '../lib/touch';
 import { FocusView } from '../patterns/FocusView';
 
 type MachineTokenApi = ICaliobaseApi & {
@@ -187,6 +190,8 @@ function MachineTokenTable(props: {
   tokens: CaliobaseMachineTokenSummary[] | undefined;
   onRevoke: (token: CaliobaseMachineTokenSummary) => void;
 }) {
+  const isPhone = useMediaQuery(phoneQuery);
+
   if (props.tokens == null) {
     return <div className="p-4 text-sm text-gray-500">Loading tokens…</div>;
   }
@@ -199,10 +204,24 @@ function MachineTokenTable(props: {
     );
   }
 
+  if (isPhone) {
+    return (
+      <ul role="list" className="grid grid-cols-1 divide-y divide-gray-300">
+        {props.tokens.map((token) => (
+          <MachineTokenCard
+            key={token.id}
+            token={token}
+            onRevoke={() => props.onRevoke(token)}
+          />
+        ))}
+      </ul>
+    );
+  }
+
   return (
     <div className="overflow-x-auto">
       <table className="min-w-full divide-y divide-gray-200 text-sm">
-        <thead className="bg-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
+        <thead className="bg-gray-100 text-left text-xs uppercase tracking-wide text-gray-600">
           <tr>
             <th className="px-4 py-3">Name</th>
             <th className="px-4 py-3">Prefix</th>
@@ -231,26 +250,11 @@ function MachineTokenTable(props: {
                 {token.lastUsedAt ? formatDate(token.lastUsedAt) : 'Never'}
               </td>
               <td className="px-4 py-3">
-                {token.revokedAt ? (
-                  <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-bold text-red-700">
-                    Revoked
-                  </span>
-                ) : (
-                  <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-700">
-                    Active
-                  </span>
-                )}
+                <TokenStatus token={token} />
               </td>
               <td className="px-4 py-3 text-right">
                 {!token.revokedAt && (
-                  <button
-                    type="button"
-                    className="rounded border border-red-200 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-50"
-                    onClick={() => props.onRevoke(token)}
-                  >
-                    <FontAwesomeIcon icon={faTrash} className="mr-2" />
-                    Revoke
-                  </button>
+                  <RevokeButton onClick={() => props.onRevoke(token)} />
                 )}
               </td>
             </tr>
@@ -258,6 +262,71 @@ function MachineTokenTable(props: {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function MachineTokenCard({
+  token,
+  onRevoke,
+}: {
+  token: CaliobaseMachineTokenSummary;
+  onRevoke: () => void;
+}) {
+  return (
+    <li className="grid grid-cols-1 gap-2 p-3 text-sm text-gray-700">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 break-words text-base font-bold text-gray-900">
+          {token.name}
+        </div>
+        <TokenStatus token={token} />
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+        <dt className="text-gray-600">Roles</dt>
+        <dd>
+          <RolePills roles={token.roles} />
+        </dd>
+        <dt className="text-gray-600">Starts with</dt>
+        <dd className="break-all font-mono text-xs">{token.tokenPrefix}</dd>
+        <dt className="text-gray-600">Created</dt>
+        <dd>{formatDate(token.createdAt)}</dd>
+        <dt className="text-gray-600">Last used</dt>
+        <dd>{token.lastUsedAt ? formatDate(token.lastUsedAt) : 'Never'}</dd>
+      </dl>
+      {!token.revokedAt && (
+        <div className="justify-self-end">
+          <RevokeButton onClick={onRevoke} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+function TokenStatus(props: { token: CaliobaseMachineTokenSummary }) {
+  return props.token.revokedAt ? (
+    <span className="rounded-full bg-red-100 px-2 py-1 text-xs font-bold text-red-700">
+      Revoked
+    </span>
+  ) : (
+    <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-800">
+      Active
+    </span>
+  );
+}
+
+function RevokeButton(props: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={clsx(
+        'rounded border border-red-200 px-3 py-1 text-xs font-bold text-red-700 hover:bg-red-50',
+        touchTarget,
+        focusRing
+      )}
+      onClick={props.onClick}
+    >
+      <FontAwesomeIcon icon={faTrash} className="mr-2" />
+      Revoke
+    </button>
   );
 }
 
@@ -292,7 +361,7 @@ function CreateMachineTokenDialog({
   }, [name, onCreate, roles]);
 
   return (
-    <div className="grid max-w-screen-sm gap-4 p-1">
+    <div className="grid max-w-screen-sm grid-cols-1 gap-4 p-1">
       <div>
         <h3 className="text-xl font-bold">Create machine token</h3>
         <p className="text-sm text-gray-600">
@@ -303,9 +372,12 @@ function CreateMachineTokenDialog({
       <label className="grid gap-1 text-sm font-bold">
         Token name
         <input
-          className="rounded border border-gray-300 px-3 py-2 font-normal"
+          className={clsx(
+            'min-w-0 rounded border border-gray-500 px-3 py-2 text-base font-normal md:text-sm [@media(pointer:coarse)]:text-base',
+            touchTarget
+          )}
           value={name}
-          placeholder="Octavius read access"
+          placeholder="Website read access"
           onChange={(event) => setName(event.target.value)}
         />
       </label>
@@ -323,14 +395,20 @@ function CreateMachineTokenDialog({
       <div className="flex justify-end gap-2">
         <button
           type="button"
-          className="rounded border border-gray-300 px-4 py-2 text-sm font-bold"
+          className={clsx(
+            'rounded border border-gray-300 px-4 py-2 text-sm font-bold',
+            touchTarget
+          )}
           onClick={onCancel}
         >
           Cancel
         </button>
         <button
           type="button"
-          className="rounded border border-indigo-600 bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
+          className={clsx(
+            'rounded border border-indigo-600 bg-indigo-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50',
+            touchTarget
+          )}
           disabled={isSaving}
           onClick={submit}
         >
@@ -347,7 +425,7 @@ function CreatedMachineTokenDialog(props: {
   onClose: () => void;
 }) {
   return (
-    <div className="grid max-w-screen-sm gap-4 p-1">
+    <div className="grid max-w-screen-sm grid-cols-1 gap-4 p-1">
       <div>
         <h3 className="text-xl font-bold">Machine token created</h3>
         <p className="text-sm text-gray-600">
@@ -364,7 +442,10 @@ function CreatedMachineTokenDialog(props: {
       <div className="flex justify-end">
         <button
           type="button"
-          className="rounded border border-indigo-600 bg-indigo-600 px-4 py-2 text-sm font-bold text-white"
+          className={clsx(
+            'rounded border border-indigo-600 bg-indigo-600 px-4 py-2 text-sm font-bold text-white',
+            touchTarget
+          )}
           onClick={props.onClose}
         >
           Done
@@ -405,6 +486,7 @@ function CopyValueButton(props: { value: string }) {
       type="button"
       className={clsx(
         'group mt-2 flex w-full items-center rounded border text-left text-xs',
+        touchTarget,
         didCopy ? 'bg-green-50' : 'bg-white hover:bg-indigo-50 hover:underline'
       )}
       onClick={copyValueToClipboard}

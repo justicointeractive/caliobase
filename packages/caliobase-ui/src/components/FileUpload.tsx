@@ -8,10 +8,12 @@ import { usePendingUpload } from '../hooks/usePendingUpload';
 import { acceptsFile } from '../lib/acceptsFile';
 import { focusRing } from '../lib/focusRing';
 import { formatFileSize, getFileName, getFileUrl } from '../lib/storedFile';
+import { touchTarget } from '../lib/touch';
 import { ContentField, ICaliobaseObjectStorageObject } from '../lib/types';
 
 const buttonClassName = clsx(
   'rounded border border-gray-400 bg-white px-3 py-2 text-sm font-bold text-gray-700 hover:bg-indigo-50',
+  touchTarget,
   focusRing
 );
 

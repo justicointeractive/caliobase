@@ -28,7 +28,7 @@ export function ItemView<T extends { id?: string | number }>({
       className={clsx(
         'grid justify-center gap-5',
         metaColumnFields
-          ? 'grid-cols-1 md:grid-cols-[1fr_300px]'
+          ? 'grid-cols-1 md:grid-cols-[minmax(0,1fr)_300px]'
           : 'grid-cols-1'
       )}
     >

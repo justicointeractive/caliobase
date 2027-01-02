@@ -3,6 +3,7 @@ import { ReactNode, useEffect, useRef } from 'react';
 import { ContentField } from '../lib';
 import { focusRing } from '../lib/focusRing';
 import { RecordProblem } from '../lib/recordProblem';
+import { touchTarget } from '../lib/touch';
 
 /**
  * Says why a save or delete failed and takes the person to each field that needs a fix.
@@ -63,7 +64,8 @@ export function RecordProblemSummary({
               <button
                 type="button"
                 className={clsx(
-                  'rounded text-left font-bold text-red-800 underline',
+                  'inline-flex items-center rounded text-left font-bold text-red-800 underline',
+                  touchTarget,
                   focusRing
                 )}
                 onClick={() => onGoToField(property)}

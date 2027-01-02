@@ -14,6 +14,7 @@ import { BlockerFunction, useBeforeUnload, useBlocker } from 'react-router-dom';
 import { useLatestValueRef } from 'use-async-effect-state';
 import { ModalDialog } from '../components/ModalDialog';
 import { focusRing } from '../lib/focusRing';
+import { touchTarget } from '../lib/touch';
 
 type UnsavedChangesContextValue = {
   watch: (check: () => boolean) => () => void;
@@ -145,6 +146,7 @@ function LeaveDialog({
           type="button"
           className={clsx(
             'rounded border border-red-700 px-4 py-2 text-sm font-bold text-red-700',
+            touchTarget,
             focusRing
           )}
           onClick={onLeave}
@@ -156,6 +158,7 @@ function LeaveDialog({
           ref={stayRef}
           className={clsx(
             'rounded bg-indigo-600 px-4 py-2 text-sm font-bold text-white',
+            touchTarget,
             focusRing
           )}
           onClick={onStay}

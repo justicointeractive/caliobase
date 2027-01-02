@@ -66,9 +66,51 @@ so say why something failed elsewhere on the page.
 `ConfirmButton` asks before it deletes. Its dialog stays open until
 `onConfirmedClick` has finished, and `onFailed` receives the error if it fails.
 
+## On a phone
+
+Every screen works by touch from 320 pixels wide, and on a phone turned sideways.
+A site needs no configuration for this.
+
+- **Nothing scrolls sideways**, except a site's own wide content, which scrolls
+  inside its own box.
+- **The title and buttons stay at the top** while the page scrolls, also with the
+  keyboard open, so Save is always within reach. Buttons move to a line below the
+  title when they don't fit beside it.
+- **Delete** is below the form on a narrow phone, away from Save.
+- **Buttons and fields** are at least 44 pixels high. Fields use 16-pixel text, so
+  iPhones don't zoom in.
+- **Dialogs** fit the screen, scroll when they're taller, and have a button that
+  closes them.
+- **The start page** lists what the menu holds, because the menu is closed.
+  A page of your own at `/` replaces it.
+
+"Forgot password" says that an email is on its way. The link in that email can
+open `/forgotPassword?token=…` in the admin, which asks for a new password.
+
+### Your own screens and controls
+
+- **Use `FocusView`** for a screen of your own. It keeps clear of the menu button.
+  Anything in it that is wider than the screen scrolls sideways in one box below
+  the title. Give charts a width of `100%` to avoid that.
+- **`accessories`** get a line of their own below the title on a phone. Let them
+  wrap, for example with Tailwind's `flex-wrap`. They scroll sideways if they
+  can't.
+- **Pick the right keyboard** with `editorOptions`, which takes any `<input>`
+  attribute:
+
+  ```tsx
+  { label: 'Website', property: 'url', defaultValue: () => '',
+    editor: TextValueEditor, editorOptions: { type: 'url' } },
+  { label: 'Seats', property: 'seats', defaultValue: () => '',
+    editor: TextValueEditor, editorOptions: { inputMode: 'numeric' } },
+  ```
+
+- **`touchTarget`** is the set of Tailwind classes that Caliobase's own buttons
+  use to be large enough on a touch screen and unchanged with a mouse.
+
 ## Lists on a phone
 
-Below 768 pixels, a list shows each record as a card with its name and one or two
+Below 768 pixels, and on touch screens below 1024, a list shows each record as a card with its name and one or two
 details, and the whole card opens the record. Wider screens show the table, with
 the `tableCell.width` of each column.
 

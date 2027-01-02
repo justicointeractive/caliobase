@@ -3,6 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import clsx from 'clsx';
 import { get, omit } from 'lodash';
 import {
+  cloneElement,
   ReactElement,
   ReactNode,
   useRef,
@@ -19,6 +20,7 @@ import { PendingButton } from '../components/PendingButton';
 import { RecordProblemSummary } from '../components/RecordProblemSummary';
 import { SignInAgainDialog } from '../components/SignInAgainDialog';
 import { useUnsavedChanges } from '../context';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { ContentField } from '../lib';
 import { describeDeleteProblem } from '../lib/deleteProblem';
 import { focusRing } from '../lib/focusRing';
@@ -28,6 +30,7 @@ import {
   FieldSaveError,
   RecordProblem,
 } from '../lib/recordProblem';
+import { touchTarget } from '../lib/touch';
 import { FocusView } from './FocusView';
 
 type RecordEditorProps<T> = {
@@ -71,6 +74,9 @@ export function RecordEditor<T extends { id?: string }>(
     onShowLatest,
     latestUrl,
   } = props;
+
+  // Beside Save, a thumb could hit the wrong one.
+  const isNarrow = useMediaQuery('(max-width: 767.98px)');
 
   const [item, setItem] = useState<T>(initialItem);
   const [problem, setProblem] = useState<RecordProblem>();
@@ -169,6 +175,19 @@ export function RecordEditor<T extends { id?: string }>(
           onDeleted?.();
         };
 
+        const deleteButton = onDelete ? (
+          <ConfirmButton
+            className="border-red-700 bg-transparent text-red-700"
+            onConfirmedClick={deleteRecord}
+            onFailed={(error) => {
+              setIsSaved(false);
+              setProblem(describeDeleteProblem(error, recordName));
+            }}
+          >
+            Delete
+          </ConfirmButton>
+        ) : null;
+
         return (
           <>
             <UnsavedChangesWatcher hasChanges={hasChanges} />
@@ -178,18 +197,7 @@ export function RecordEditor<T extends { id?: string }>(
               title={props.title}
               accessories={props.accessories?.(item)}
               buttons={[
-                onDelete ? (
-                  <ConfirmButton
-                    className="border-red-700 bg-transparent text-red-700"
-                    onConfirmedClick={deleteRecord}
-                    onFailed={(error) => {
-                      setIsSaved(false);
-                      setProblem(describeDeleteProblem(error, recordName));
-                    }}
-                  >
-                    Delete
-                  </ConfirmButton>
-                ) : null,
+                isNarrow ? null : deleteButton,
                 <PendingButton onClick={save}>Save</PendingButton>,
                 ...(props.buttonsAfterSave?.(item) ?? []),
               ]}
@@ -254,6 +262,15 @@ export function RecordEditor<T extends { id?: string }>(
                   errors={problem?.fields}
                 />
               </div>
+              {isNarrow &&
+                deleteButton &&
+                cloneElement(deleteButton, {
+                  className: clsx(
+                    'mt-6 rounded border border-red-700 px-4 py-2 text-sm font-bold text-red-700',
+                    touchTarget,
+                    focusRing
+                  ),
+                })}
             </FocusView>
             <SignInAgainDialog
               open={isSigningIn}
@@ -276,6 +293,8 @@ export function RecordEditor<T extends { id?: string }>(
 
 const actionClassName = clsx(
   'rounded border border-gray-500 bg-white px-3 py-2 text-sm font-bold text-gray-800',
+  'inline-flex items-center',
+  touchTarget,
   focusRing
 );
 

@@ -6,6 +6,7 @@ import { bearerToken } from '../lib/bearerToken';
 import { describeAccountProblem, isWrongPassword } from '../lib/accountProblem';
 import { focusRing } from '../lib/focusRing';
 import { signInWithProvider } from '../lib/signInWithProvider';
+import { touchTarget } from '../lib/touch';
 import { ModalDialog } from './ModalDialog';
 import { PendingButton } from './PendingButton';
 import { TextInput } from './TextInput';
@@ -125,7 +126,11 @@ export function SignInAgainDialog({
         {!showPassword && (
           <button
             type="button"
-            className={clsx('rounded p-2 text-sm text-gray-700', focusRing)}
+            className={clsx(
+              'rounded p-2 text-sm text-gray-700',
+              touchTarget,
+              focusRing
+            )}
             onClick={() => setShowPassword(true)}
           >
             Sign in with a password
@@ -133,7 +138,11 @@ export function SignInAgainDialog({
         )}
         <button
           type="button"
-          className={clsx('rounded p-2 text-sm text-gray-700', focusRing)}
+          className={clsx(
+            'rounded p-2 text-sm text-gray-700',
+            touchTarget,
+            focusRing
+          )}
           onClick={onClose}
         >
           Cancel
