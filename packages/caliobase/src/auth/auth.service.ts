@@ -14,6 +14,7 @@ import { AuthRateLimitService } from './auth-rate-limit.service';
 import { EmailLayout } from '../emails/layout';
 import { otpEmail } from '../emails/otpEmail';
 import { assert } from '../lib/assert';
+import { everyValue, requireText } from '../lib/requireText';
 import { AbstractUserProfile } from './entities/abstract-user-profile.entity';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
 import { UserOtpRepository } from './entities/user-otp.entity';
@@ -72,19 +73,23 @@ export class AuthService {
     const socialProvider = this.providers.get(request.provider);
 
     if (socialProvider == null) {
-      throw new Error(
+      throw new BadRequestException(
         `no provider registered for social profile type ${request.provider}`
       );
     }
 
     if (socialProvider.createAuthorizationUrl == null) {
-      throw new Error('selected provider does not offer auth url creation');
+      throw new BadRequestException(
+        'selected provider does not offer auth url creation'
+      );
     }
 
     return await socialProvider.createAuthorizationUrl();
   }
 
   async validateSocial(request: SocialValidation) {
+    requireText(request.provider, 'provider');
+
     await this.authRateLimit.consume(
       'socialValidate',
       `${request.provider}:${
@@ -95,7 +100,7 @@ export class AuthService {
     const socialProvider = this.providers.get(request.provider);
 
     if (socialProvider == null) {
-      throw new Error(
+      throw new BadRequestException(
         `no provider registered for social profile type ${request.provider}`
       );
     }
@@ -109,11 +114,13 @@ export class AuthService {
       validationResult.socialProfile
     );
 
+    requireText(providerUserId, 'the id of a person', UnauthorizedException);
+
     const socialLogin = await this.socialLoginRepo.findOne({
-      where: {
+      where: everyValue({
         provider,
         providerUserId,
-      },
+      }),
       relations: ['user'],
     });
 
@@ -166,18 +173,12 @@ export class AuthService {
     email: string;
     password: string;
   }) {
-    await this.authRateLimit.consume(
-      'passwordLogin',
-      normalizeEmail(email ?? '')
-    );
+    requireText(email, 'email');
+    requireText(password, 'password');
 
-    if (!email || !password) {
-      throw new BadRequestException('email and password required');
-    }
+    await this.authRateLimit.consume('passwordLogin', normalizeEmail(email));
 
-    const user = await this.userRepo.findOne({
-      where: normalizeEmailOf({ email }),
-    });
+    const user = await this.findUserByEmail(email);
 
     await this.userPasswordRepo.assertCurrentPassword(user, password);
 
@@ -187,11 +188,12 @@ export class AuthService {
   }
 
   async validateOtp({ email, otp }: { email: string; otp: string }) {
-    await this.authRateLimit.consume('otpLogin', normalizeEmail(email ?? ''));
+    requireText(email, 'email', UnauthorizedException);
+    requireText(otp, 'otp', UnauthorizedException);
 
-    const user = await this.userRepo.findOne({
-      where: normalizeEmailOf({ email }),
-    });
+    await this.authRateLimit.consume('otpLogin', normalizeEmail(email));
+
+    const user = await this.findUserByEmail(email);
 
     await this.userOtpRepo.assertCurrentOtp(user, otp);
 
@@ -205,6 +207,9 @@ export class AuthService {
     profile: createProfile,
     ...createUser
   }: CreateUserRequest): Promise<User & { profile: unknown }> {
+    // before the person is saved
+    requireText(password, 'password');
+
     const user = await this.createUserWithoutPassword({
       ...createUser,
       profile: createProfile,
@@ -217,10 +222,14 @@ export class AuthService {
 
   async createUserWithoutPassword({
     profile: createProfile,
-    ...createUser
+    email,
   }: Omit<CreateUserRequest, 'password'>) {
+    requireText(email, 'email');
+
+    // Only the email address, because that is all a sign-up sets on the
+    // account.
     const user = await this.userRepo
-      .save(this.userRepo.create(normalizeEmailOf(createUser)))
+      .save(this.userRepo.create(normalizeEmailOf({ email })))
       .catch((e) => {
         if (e.code === '23505') {
           throw new UserExistsError();
@@ -237,17 +246,22 @@ export class AuthService {
   }
 
   async userExistsWithEmail(email: string) {
-    return await this.userRepo.exists({
-      where: normalizeEmailOf({ email }),
+    return (await this.findUserByEmail(email)) != null;
+  }
+
+  private async findUserByEmail(email: string) {
+    requireText(email, 'email');
+    return await this.userRepo.findOne({
+      where: everyValue({ email: normalizeEmail(email) }),
     });
   }
 
   async sendOtpByEmail(email: string) {
-    await this.authRateLimit.consume('otpRequest', normalizeEmail(email ?? ''));
+    requireText(email, 'email');
 
-    const user = await this.userRepo.findOne({
-      where: normalizeEmailOf({ email }),
-    });
+    await this.authRateLimit.consume('otpRequest', normalizeEmail(email));
+
+    const user = await this.findUserByEmail(email);
     let emailBody;
     if (user == null) {
       emailBody = otpEmail(this.config.emailTemplates?.layout ?? EmailLayout, {
@@ -279,7 +293,10 @@ export class AuthService {
       newPassword,
     }: { currentPassword: string; newPassword: string }
   ) {
-    const user = await this.userRepo.findOneByOrFail({ id });
+    requireText(currentPassword, 'currentPassword');
+    requireText(newPassword, 'newPassword');
+
+    const user = await this.userRepo.findOneByOrFail(everyValue({ id }));
 
     await this.userPasswordRepo.assertCurrentPassword(user, currentPassword);
 
@@ -287,13 +304,15 @@ export class AuthService {
   }
 
   async createAndEmailPasswordResetLink(userEmail: string) {
+    requireText(userEmail, 'email');
+
     await this.authRateLimit.consume(
       'passwordResetRequest',
-      normalizeEmail(userEmail ?? '')
+      normalizeEmail(userEmail)
     );
 
     const user = await this.userRepo.findOneOrFail({
-      where: normalizeEmailOf({ email: userEmail }),
+      where: everyValue({ email: normalizeEmail(userEmail) }),
     });
 
     const html = await (async () => {
@@ -339,14 +358,17 @@ export class AuthService {
   }
 
   async setPasswordWithResetToken(resetToken: string, newPassword: string) {
-    await this.authRateLimit.consume('passwordResetToken', resetToken ?? '');
+    requireText(resetToken, 'token', UnauthorizedException);
+    requireText(newPassword, 'password');
+
+    await this.authRateLimit.consume('passwordResetToken', resetToken);
 
     const token = await this.passwordResetTokenRepo
       .findOneOrFail({
-        where: {
+        where: everyValue({
           token: resetToken,
           validUntil: MoreThanOrEqual(new Date()),
-        },
+        }),
         relations: ['user'],
       })
       .catch((e) => {

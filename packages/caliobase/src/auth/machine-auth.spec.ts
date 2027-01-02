@@ -134,6 +134,7 @@ describe('machine auth', () => {
       {
         userId: 'user_machine',
         organizationId: 'org_0',
+        machine: true,
       },
       { expiresIn: 3600 }
     );
@@ -323,6 +324,7 @@ describe('machine auth', () => {
       {
         userId: 'user_machine',
         organizationId: 'org_0',
+        machine: true,
       },
       { expiresIn: 3600 }
     );

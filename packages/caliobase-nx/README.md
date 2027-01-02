@@ -46,6 +46,52 @@ account.
 | `apps/cms`    | The admin. Describe each content type in `src/app/app.tsx` with `.addEntity()`.          |
 | `libs/client` | The generated client. Run `npx nx run client:generate-sources` after you change the API. |
 
+### Who can use it
+
+A new site starts closed. You decide what to open:
+
+- **Each content type needs an `accessPolicy`**, which says who can do what with
+  it. The API stops at startup, and names the type, if one is missing.
+- **Your own routes are for the organization's staff** unless you mark them, for
+  example with `@Public()`. That includes the sample route in
+  `app.controller.ts`.
+- **People join with an invitation.** Nobody can join by themselves, not even as
+  a guest, unless you set `guestRole` in `app.module.ts`.
+- **Social sign-in is off** until you add a provider to `socialProviders` there.
+- **Anyone can sign up and make an organization of their own**, which can't see
+  into yours. Set `allowCreateOwnOrganizations` to `false` to stop that.
+
+This type, in `apps/api/src/app/entities/page.entity.ts`, lets writers change pages
+and lets the organization's other members and its public content token read them:
+
+```ts
+import { CaliobaseEntity } from '@caliobase/caliobase';
+import { IsString } from 'class-validator';
+import { Column, PrimaryGeneratedColumn } from 'typeorm';
+
+@CaliobaseEntity({
+  controller: { name: 'page' },
+  accessPolicy: [
+    { effect: 'allow', action: '*', users: { role: 'writer' } },
+    { effect: 'allow', action: ['get', 'list'] },
+  ],
+})
+export class Page {
+  @PrimaryGeneratedColumn('uuid')
+  id!: string;
+
+  @Column()
+  @IsString()
+  title!: string;
+}
+```
+
+Add it to `controllerEntities` in `app.module.ts`, then generate the client again.
+[The API's guide](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase/README.md#who-can-use-a-route)
+explains all of this.
+
+### Your files and settings
+
 Commit the files in `apps/api/migrations` and `libs/client`. The API only writes
 new migrations when `NODE_ENV` is `development`, which both
 commands above set. Run a deployed API from the folder that holds

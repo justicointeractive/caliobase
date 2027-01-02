@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   NotFoundException,
   Param,
@@ -10,6 +11,7 @@ import {
   Request,
   Type,
   UnauthorizedException,
+  UsePipes,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -21,15 +23,25 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Type as TransformType } from 'class-transformer';
-import { IsIn, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsObject,
+  IsOptional,
+  ValidateNested,
+} from 'class-validator';
 import { RequestUser } from '../entity-module/RequestUser';
 import { AllRoles, Role } from '../entity-module/roles';
 import { assert } from '../lib/assert';
+import { accountRequestPipe } from '../lib/accountRequestPipe';
 import { getEntityDtos } from '../lib/getEntityDtos';
 import { AccessTokenResponse } from './auth.controller';
 import { CaliobaseAuthProfileEntities } from './auth.module';
+import { CaliobaseConfig } from '../config/config';
 import { Public } from './decorators/public.decorator';
 import { RequireRoleOrHigher } from './decorators/role.decorator';
+import { AnyAccount, assertNotMachine } from './decorators/route-access';
 import { AbstractOrganizationProfile } from './entities/abstract-organization-profile.entity';
 import { AbstractUserProfile } from './entities/abstract-user-profile.entity';
 import { MemberInvitationToken } from './entities/member-invitation-token.entity';
@@ -42,11 +54,14 @@ import {
 
 class CreateInvitationRequest {
   @ApiProperty()
-  @IsIn(AllRoles)
+  @IsArray()
+  @IsIn(AllRoles, { each: true })
   roles!: Role[];
 }
 
 class OrganizationTokenRequest {
+  @IsOptional()
+  @IsBoolean()
   @ApiPropertyOptional()
   joinAsGuestIfNotMember?: boolean;
 }
@@ -64,10 +79,13 @@ export function createOrganizationController<
   CreateOrganizationRequest: Type<CreateOrganizationRequest>;
 } {
   // #region Supporting Classes
-  const { CreateEntityDto: CreateOrganizationProfileEntityDto } =
-    OrganizationProfile
-      ? getEntityDtos(OrganizationProfile)
-      : { CreateEntityDto: null };
+  // checked as an update, because a name can be left out of a sign-up
+  const {
+    CreateEntityDto: CreateOrganizationProfileEntityDto,
+    UpdateEntityDto: CheckedOrganizationProfileDto,
+  } = OrganizationProfile
+    ? getEntityDtos(OrganizationProfile)
+    : { CreateEntityDto: null, UpdateEntityDto: null };
 
   class ConcreteCreateOrganizationRequest {
     profile!: AbstractOrganizationProfile | null;
@@ -78,8 +96,10 @@ export function createOrganizationController<
       ApiProperty({
         type: CreateOrganizationProfileEntityDto ?? Object,
       }),
+      IsOptional(),
+      IsObject(),
       ValidateNested(),
-      TransformType(() => CreateOrganizationProfileEntityDto ?? Object),
+      TransformType(() => CheckedOrganizationProfileDto ?? Object),
     ],
     ConcreteCreateOrganizationRequest.prototype,
     'profile'
@@ -97,13 +117,18 @@ export function createOrganizationController<
   @ApiTags('organization')
   @Controller('organization')
   @ApiBearerAuth()
+  @UsePipes(accountRequestPipe)
   class OrganizationController extends AbstractOrganizationController {
     static CreateOrganizationRequest = ConcreteCreateOrganizationRequest;
 
-    constructor(private orgService: OrganizationService) {
+    constructor(
+      private orgService: OrganizationService,
+      private config: CaliobaseConfig
+    ) {
       super();
     }
 
+    @AnyAccount()
     @Post()
     @ApiCreatedResponse({ type: Organization })
     @ApiBody({ type: ConcreteCreateOrganizationRequest })
@@ -113,8 +138,14 @@ export function createOrganizationController<
     ) {
       const userId = request.user?.user?.id;
       assert(userId, UnauthorizedException);
-      const org = this.orgService.createOrganization(userId, body);
-      return org;
+      assert(
+        this.config.allowCreateOwnOrganizations,
+        ForbiddenException,
+        'creating organizations is turned off'
+      );
+      return await this.orgService.createOrganization(userId, {
+        profile: body.profile,
+      });
     }
 
     @Public()
@@ -137,6 +168,7 @@ export function createOrganizationController<
       @Request() request: RequestUser,
       @Body() body?: OrganizationTokenRequest
     ): Promise<AccessTokenResponse> {
+      assertNotMachine(request.user);
       const userId = request.user?.user?.id;
 
       const accessToken =
@@ -162,6 +194,7 @@ export function createOrganizationController<
     ): Promise<MemberInvitationToken> {
       const member = request.user?.member;
       assert(member, UnauthorizedException);
+      assertNotMachine(request.user);
       const invite = await this.orgService.createInvitation(
         member,
         createInvitationRequest.roles
@@ -179,6 +212,7 @@ export function createOrganizationController<
       return invite;
     }
 
+    @AnyAccount()
     @Post('invitation/:token/claim')
     @ApiCreatedResponse({ type: Member })
     async claimInvitation(
@@ -227,6 +261,7 @@ export function createOrganizationController<
     ): Promise<Member | null> {
       const actingMember = request.user?.member;
       assert(actingMember, UnauthorizedException);
+      assertNotMachine(request.user);
       const targetMember = await this.orgService.getMember(
         targetUserId,
         actingMember.organizationId

@@ -11,6 +11,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,6 +52,25 @@ function readmeCommands(contains: string): string {
   return block;
 }
 
+/** Adds the README's example type, as a person would. */
+function addReadmeType(site: string) {
+  const readme = readFileSync('packages/caliobase-nx/README.md', 'utf8');
+  const source = /```ts\n([^`]+)```/.exec(readme)?.[1];
+  assert(source, 'The README has no example type');
+  const app = join(site, 'apps/api/src/app');
+  writeFileSync(join(app, 'entities/page.entity.ts'), source);
+  const path = join(app, 'app.module.ts');
+  const module = readFileSync(path, 'utf8');
+  assert(module.includes('controllerEntities: []'));
+  writeFileSync(
+    path,
+    `import { Page } from './entities/page.entity';\n${module.replace(
+      'controllerEntities: []',
+      'controllerEntities: [Page]'
+    )}`
+  );
+}
+
 async function waitFor(url: string, servers: ChildProcess[]) {
   const deadline = Date.now() + 120_000;
   for (;;) {
@@ -67,18 +87,57 @@ async function waitFor(url: string, servers: ChildProcess[]) {
   }
 }
 
-async function post(path: string, body: unknown, token?: string) {
+async function send(
+  method: string,
+  path: string,
+  token?: string,
+  body?: unknown
+) {
   const response = await fetch(`${admin}/api/${path}`, {
-    method: 'POST',
+    method,
     headers: {
       'content-type': 'application/json',
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  const text = await response.text();
-  assert(response.ok, `POST ${path}: ${response.status} ${text}`);
+  return { status: response.status, text: await response.text() };
+}
+
+async function post(path: string, body: unknown, token?: string) {
+  const { status, text } = await send('POST', path, token, body);
+  assert(status < 300, `POST ${path}: ${status} ${text}`);
   return JSON.parse(text);
+}
+
+/** A new site is for the people its owner lets in, and nobody else. */
+async function checkWhoCanUseIt(owner: string, organizationId: string) {
+  const stranger = await post('auth/user/create', {
+    email: 'mallory@example.com',
+    password: 'correct-horse-2',
+    profile: { firstName: 'Mallory', lastName: 'Jones' },
+  });
+  const join = `organization/${organizationId}/token`;
+  const asGuest = { joinAsGuestIfNotMember: true };
+  const visitor = await post('organization/token', {});
+
+  const page = { title: 'Welcome' };
+  const { item } = await post('page', page, owner);
+  for (const [method, path, token, expected, body] of [
+    ['POST', join, stranger.accessToken, 401, asGuest],
+    ['GET', '', undefined, 401],
+    ['GET', '', stranger.accessToken, 401],
+    ['GET', '', owner, 200],
+    ['GET', 'page', undefined, 401],
+    ['GET', 'page', stranger.accessToken, 401],
+    ['GET', 'page', visitor.accessToken, 200],
+    ['POST', 'page', visitor.accessToken, 401, page],
+    ['PATCH', `page/${item.id}`, visitor.accessToken, 401, page],
+    ['DELETE', `page/${item.id}`, owner, 200],
+  ] as const) {
+    const { status, text } = await send(method, path, token, body);
+    assert.equal(status, expected, `${method} /${path}: ${status} ${text}`);
+  }
 }
 
 async function checkSite() {
@@ -91,7 +150,7 @@ async function checkSite() {
   const root = await (await fetch(`${admin}/api/root`)).json();
   assert.equal(root.hasRootMember, false);
   const login = { email: 'alice@example.com', password: 'correct-horse-1' };
-  await post('root', {
+  const { organizationId } = await post('root', {
     user: { ...login, profile: { firstName: 'Alice', lastName: 'Smith' } },
     organization: { profile: { name: 'Example' } },
   });
@@ -102,6 +161,13 @@ async function checkSite() {
     })
   ).json();
   assert.equal(me.user.email, login.email);
+
+  const session = await post(
+    `organization/${organizationId}/token`,
+    {},
+    accessToken
+  );
+  await checkWhoCanUseIt(session.accessToken, organizationId);
 }
 
 async function main() {
@@ -138,6 +204,7 @@ async function main() {
       folder,
       env
     );
+    addReadmeType(site);
     // npm resolves more strictly when a project has no lockfile.
     const fresh = join(folder, 'no-lockfile');
     mkdirSync(fresh);

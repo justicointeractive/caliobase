@@ -80,9 +80,29 @@ describe('api generator', () => {
     await generator(appTree, options);
     expect(readJson(appTree, 'package.json').overrides).toEqual(apiOverrides);
 
-    const readme = readFileSync(join(workspaceRoot, 'README.md'), 'utf8');
+    const readme = readFileSync(
+      join(workspaceRoot, 'packages/caliobase/README.md'),
+      'utf8'
+    );
     const listed = /```json\n"overrides": ([^`]+)```/.exec(readme)?.[1];
-    expect(JSON.parse(listed ?? 'null')).toEqual(apiOverrides);
+    const forNxBuildTools = { editorconfig: apiOverrides['editorconfig'] };
+    expect({ ...JSON.parse(listed ?? 'null'), ...forNxBuildTools }).toEqual(
+      apiOverrides
+    );
+  });
+
+  it('starts closed: every type has a rule, and nobody joins by themselves', async () => {
+    await generator(appTree, options);
+    const folder = 'apps/api/src/app/entities';
+    for (const file of appTree.children(folder)) {
+      const source = appTree.read(`${folder}/${file}`, 'utf8') ?? '';
+      const types = source.match(/@CaliobaseEntity\(/g) ?? [];
+      expect([file, types.length]).toEqual([file, 1]);
+      expect(source).toMatch(/accessPolicy: \[\s*\{/);
+    }
+    const module = appTree.read('apps/api/src/app/app.module.ts', 'utf8');
+    expect(module).not.toContain('guestRole');
+    expect(module).toContain('socialProviders: []');
   });
 
   it('writes settings with a working key pair and keeps them out of git', async () => {

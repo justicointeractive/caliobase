@@ -18,6 +18,7 @@ import { IManyToManyRelationController } from './IManyToManyRelationController';
 
 describe('many to many relationships', () => {
   @CaliobaseEntity({
+    accessPolicy: [{ effect: 'allow', action: '*' }],
     entity: { name: 'many_to_many_card' },
     controller: { name: 'card' },
   })
@@ -35,6 +36,7 @@ describe('many to many relationships', () => {
   }
 
   @CaliobaseEntity({
+    accessPolicy: [{ effect: 'allow', action: '*' }],
     entity: { name: 'many_to_many_tag' },
     controller: { name: 'tag' },
   })

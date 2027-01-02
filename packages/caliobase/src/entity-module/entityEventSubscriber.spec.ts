@@ -21,6 +21,7 @@ describe('entityEventSubscriber', () => {
 
   const { entityService, owner } = useTestingModule(async () => {
     @CaliobaseEntity({
+      accessPolicy: [{ effect: 'allow', action: '*' }],
       subscribers: [
         {
           beforeInsert,

@@ -1,16 +1,47 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
-import { createServer, Server } from 'node:http';
+import {
+  createServer,
+  IncomingMessage,
+  Server,
+  ServerResponse,
+} from 'node:http';
 import { AddressInfo } from 'node:net';
 import { basename, join } from 'node:path';
+import { pick } from 'lodash';
 import { json, projects } from './release-state';
 
 const npm = 'https://registry.npmjs.org';
 
+async function passOn(request: IncomingMessage, response: ServerResponse) {
+  const hasBody = !['GET', 'HEAD'].includes(request.method ?? 'GET');
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) {
+    chunks.push(chunk);
+  }
+  const headers = pick(request.headers, [
+    'accept',
+    'content-encoding',
+    'content-type',
+  ]) as Record<string, string>;
+  const answer = await fetch(`${npm}${request.url}`, {
+    method: request.method,
+    headers,
+    body: hasBody ? Buffer.concat(chunks) : undefined,
+  });
+  const contentType = answer.headers.get('content-type');
+  response
+    .writeHead(
+      answer.status,
+      contentType ? { 'content-type': contentType } : {}
+    )
+    .end(Buffer.from(await answer.arrayBuffer()));
+}
+
 /**
  * Serves this checkout's built packages the way npm would after a release, and
- * redirects every other request to npm. Nothing is published.
+ * passes every other request on to npm. Nothing is published.
  */
 export async function startPackageRegistry(
   packDir: string
@@ -63,7 +94,10 @@ export async function startPackageRegistry(
         })
       );
     } else {
-      response.writeHead(307, { location: `${npm}${request.url}` }).end();
+      // Not a redirect, because npm can't follow one through a web proxy.
+      passOn(request, response).catch((error) =>
+        response.writeHead(502).end(String(error))
+      );
     }
   });
   await new Promise<void>((resolve) =>

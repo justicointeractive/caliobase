@@ -120,6 +120,8 @@ export class AppModule {
 
         CaliobaseModule.forRootAsync({
           allowCreateOwnOrganizations: true,
+          // Add a provider to let people sign in with a social account.
+          socialProviders: [],
           urls: {
             forgotPassword: \`https://\${envVars.cmsHostname}/forgotPassword?token=\${TOKEN_TOKEN}\`,
           },
@@ -155,6 +157,10 @@ import { Column } from 'typeorm';
 
 @CaliobaseEntity({
   controller: { name: 'organization_profile' },
+  accessPolicy: [
+    { effect: 'allow', action: ['get'] },
+    { effect: 'allow', action: '*', users: { role: 'owner' } },
+  ],
 })
 export class OrganizationProfile extends AbstractOrganizationProfile {
   @Column()
@@ -169,6 +175,14 @@ import { Column } from 'typeorm';
 
 @CaliobaseEntity({
   controller: { name: 'user_profile' },
+  accessPolicy: [
+    {
+      effect: 'allow',
+      action: '*',
+      items: ({ user }) => ({ userId: user.user?.id }),
+    },
+  ],
+  organizationOwner: false,
 })
 export class UserProfile extends AbstractUserProfile {
   @Column()

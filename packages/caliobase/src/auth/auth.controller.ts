@@ -1,15 +1,22 @@
 import {
   Body,
+  CanActivate,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Header,
+  Injectable,
   Patch,
   Post,
   Query,
   Request,
+  Response,
   Type,
   UnauthorizedException,
+  UseGuards,
+  UsePipes,
+  applyDecorators,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -24,6 +31,8 @@ import {
 } from '@nestjs/swagger';
 import { Type as TransformType } from 'class-transformer';
 import {
+  Allow,
+  IsObject,
   IsOptional,
   IsString,
   MinLength,
@@ -31,11 +40,14 @@ import {
 } from 'class-validator';
 import { RequestUser } from '../entity-module/RequestUser';
 import { assert } from '../lib/assert';
+import { CaliobaseConfig, getOrigin } from '../config/config';
+import { accountRequestPipe } from '../lib/accountRequestPipe';
 import { getEntityDtos } from '../lib/getEntityDtos';
-import { html } from '../lib/html';
 import { CaliobaseAuthProfileEntities } from './auth.module';
 import { AuthService, CreateUserRequest } from './auth.service';
 import { Public } from './decorators/public.decorator';
+import { requireText } from '../lib/requireText';
+import { AnyAccount, AnyCaliobaseToken } from './decorators/route-access';
 import { AbstractOrganizationProfile } from './entities/abstract-organization-profile.entity';
 import { AbstractUserProfile } from './entities/abstract-user-profile.entity';
 import { Member } from './entities/member.entity';
@@ -48,9 +60,14 @@ import {
   SocialProvider,
   SocialValidation,
 } from './social-provider';
+import { socialReturnPage } from './social-provider/socialReturnPage';
+
+/** The part of a response that Express and Fastify share. */
+type HeaderResponse = { header(name: string, value: string): unknown };
 
 class CreatePasswordResetTokenBody {
   @IsString()
+  @MinLength(1)
   @ApiProperty()
   email!: string;
 }
@@ -61,9 +78,9 @@ export class ResetWithTokenBody {
   @MinLength(1)
   password!: string;
 
-  @IsString()
+  // checked by the route, because a missing one is as good as a wrong one
+  @Allow()
   @ApiProperty()
-  @MinLength(1)
   token!: string;
 }
 
@@ -79,8 +96,21 @@ class UserLoginBody {
   password!: string;
 }
 
+@Injectable()
+class OneTimeCodesGuard implements CanActivate {
+  constructor(private config: CaliobaseConfig) {}
+
+  canActivate() {
+    if (this.config.allowOneTimeCodes === false) {
+      throw new ForbiddenException('one-time codes are turned off');
+    }
+    return true;
+  }
+}
+
 class OtpRequest {
   @IsString()
+  @MinLength(1)
   @ApiProperty()
   email!: string;
 }
@@ -148,12 +178,17 @@ export function createAuthController<
   CreateUserRequest: Type<CreateUserRequest>;
 } {
   // #region Supporting Classes
-  const { CreateEntityDto: CreateUserProfileEntityDto } = UserProfile
+  // checked as an update, because a name can be left out of a sign-up
+  const {
+    CreateEntityDto: CreateUserProfileEntityDto,
+    UpdateEntityDto: CheckedUserProfileDto,
+  } = UserProfile
     ? getEntityDtos(UserProfile)
-    : { CreateEntityDto: null };
+    : { CreateEntityDto: null, UpdateEntityDto: null };
 
   class SocialRequestBody {
     @IsString()
+    @MinLength(1)
     @ApiProperty({
       type: String,
       enum: socialProviders.map((p) => p.name),
@@ -184,6 +219,7 @@ export function createAuthController<
 
   class UserWithoutPasswordSignupBody {
     @IsString()
+    @MinLength(1)
     @ApiProperty()
     email!: string;
 
@@ -193,8 +229,10 @@ export function createAuthController<
   Reflect.decorate(
     [
       ApiProperty({ type: CreateUserProfileEntityDto ?? Object }),
+      IsOptional(),
+      IsObject(),
       ValidateNested(),
-      TransformType(() => CreateUserProfileEntityDto ?? Object),
+      TransformType(() => CheckedUserProfileDto ?? Object),
     ],
     UserWithoutPasswordSignupBody.prototype,
     'profile'
@@ -237,9 +275,13 @@ export function createAuthController<
   }
 
   class UpdatePasswordBody {
+    @IsString()
+    @MinLength(1)
     @ApiProperty()
     currentPassword!: string;
 
+    @IsString()
+    @MinLength(1)
     @ApiProperty()
     newPassword!: string;
   }
@@ -250,73 +292,99 @@ export function createAuthController<
   }
   // #endregion
 
+  const SocialSignIn = () =>
+    applyDecorators(
+      Public(),
+      UseGuards({
+        canActivate() {
+          if (socialProviders.length === 0) {
+            throw new ForbiddenException('social sign-in is turned off');
+          }
+          return true;
+        },
+      })
+    );
+
   @ApiTags('auth')
   @Controller('auth')
   @ApiBearerAuth()
+  @UsePipes(accountRequestPipe)
   class AuthController extends AbstractAuthController {
     static CreateUserRequest = UserSignupBody;
 
     constructor(
       private authService: AuthService,
       private jwtSigner: JwtSignerService,
-      private orgService: OrganizationService
+      private orgService: OrganizationService,
+      private config: CaliobaseConfig
     ) {
       super();
     }
 
-    @Public()
+    @SocialSignIn()
     @Post('social/authUrl')
     @ApiBody({ type: SocialRequestBody })
     @ApiCreatedResponse({ type: SocialAuthUrlResponse })
     async socialAuthUrl(
-      @Body() body: SocialRequestBody
+      @Body() body: SocialRequestBody,
+      @Request() request: { headers: { origin?: string } }
     ): Promise<SocialAuthUrlResponse> {
-      const authUrl = await this.authService.getSocialAuthUrl(body);
-      return authUrl;
+      const result = await this.authService.getSocialAuthUrl(body);
+
+      // The page below only answers sites it trusts. Say so now, because there
+      // the person would be left with a window that never closes. An app that
+      // isn't a web page sends no origin.
+      const { origin } = request.headers;
+      const returnsTo = new URL(result.authUrl).searchParams.get(
+        'redirect_uri'
+      );
+      if (
+        origin != null &&
+        origin !== getOrigin(returnsTo) &&
+        !this.config.getTrustedOrigins().includes(origin)
+      ) {
+        throw new ForbiddenException(
+          `'${origin}' is not allowed to sign people in here. Whoever runs it ` +
+            `can add it to socialSignInOrigins in the Caliobase configuration.`
+        );
+      }
+
+      return result;
     }
 
-    @Public()
+    @SocialSignIn()
     @Get('social/authUrl/return')
     @ApiOkResponse()
     @Header('Content-Type', 'text/html')
-    async socialAuthUrlReturn(): Promise<string> {
-      return html`
-        <!DOCTYPE html>
-        <script>
-          var data = {};
-          new URLSearchParams(
-            [location.search, location.hash]
-              .map((str) => str.substring(1))
-              .join('&')
-          ).forEach((value, key) => {
-            data[key] = value;
-          });
-          window.opener.postMessage(
-            { type: data.error ? 'reject' : 'resolve', data },
-            '*' // TODO shouldn't send the token to '*'
-          );
-        </script>
-      `;
+    async socialAuthUrlReturn(
+      @Response({ passthrough: true }) response: HeaderResponse
+    ): Promise<string> {
+      return this.sendReturnPage(response, null);
     }
 
-    @Public()
+    @SocialSignIn()
     @Post('social/authUrl/return')
     @ApiOkResponse()
     @Header('Content-Type', 'text/html')
-    async socialAuthUrlReturnPost(@Body() body: unknown): Promise<string> {
-      return html`
-        <!DOCTYPE html>
-        <script>
-          var data = ${JSON.stringify(body)};
-          window.opener.postMessage(
-            { type: data.error ? 'reject' : 'resolve', data },
-            '*' // TODO shouldn't send the token to '*'
-          );
-        </script>
-      `;
+    async socialAuthUrlReturnPost(
+      @Body() body: unknown,
+      @Response({ passthrough: true }) response: HeaderResponse
+    ): Promise<string> {
+      return this.sendReturnPage(response, body ?? {});
     }
 
-    @Public()
+    private sendReturnPage(response: HeaderResponse, result: unknown) {
+      const { html, headers } = socialReturnPage({
+        result,
+        origins: this.config.getTrustedOrigins(),
+      });
+      for (const [name, value] of Object.entries(headers)) {
+        response.header(name, value);
+      }
+      return html;
+    }
+
+    @SocialSignIn()
     @Post('social/validate')
     @ApiBody({ type: SocialValidateBody })
     @ApiCreatedResponse({ type: SocialAuthenticationResponse })
@@ -399,6 +467,7 @@ export function createAuthController<
     }
 
     @Public()
+    @UseGuards(OneTimeCodesGuard)
     @Post('user/sendOtpByEmail')
     @ApiBody({ type: OtpRequest })
     @ApiOkResponse()
@@ -407,6 +476,7 @@ export function createAuthController<
     }
 
     @Public()
+    @UseGuards(OneTimeCodesGuard)
     @Post('user/loginWithOtp')
     @ApiBody({ type: UserLoginWithOtpBody })
     @ApiCreatedResponse({ type: AuthenticationResponse })
@@ -424,6 +494,7 @@ export function createAuthController<
       };
     }
 
+    @AnyCaliobaseToken()
     @Get('me')
     @ApiCreatedResponse({ type: CaliobaseRequestUser })
     async getMe(
@@ -433,6 +504,7 @@ export function createAuthController<
       return user;
     }
 
+    @AnyAccount()
     @Delete('me')
     @ApiNoContentResponse()
     async deleteMe(@Request() request: RequestUser) {
@@ -441,6 +513,7 @@ export function createAuthController<
       await this.authService.deleteUser(user);
     }
 
+    @AnyAccount()
     @Patch('me/password')
     @ApiOkResponse({ type: UpdatePasswordResponse })
     async updatePassword(
@@ -453,6 +526,7 @@ export function createAuthController<
       return { success: true };
     }
 
+    @AnyAccount()
     @Get('me/memberships')
     @ApiOkResponse({ type: [Member] })
     async listUserMemberships(@Request() request: RequestUser) {
@@ -478,6 +552,7 @@ export function createAuthController<
     @ApiBody({ type: ResetWithTokenBody })
     @ApiOkResponse()
     async resetWithToken(@Body() body: ResetWithTokenBody) {
+      requireText(body.token, 'token', UnauthorizedException);
       await this.authService.setPasswordWithResetToken(
         body.token,
         body.password

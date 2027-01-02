@@ -65,6 +65,8 @@ export class AppModule {
         <% } %>
         CaliobaseModule.forRootAsync({
           allowCreateOwnOrganizations: true,
+          // Add a provider to let people sign in with a social account.
+          socialProviders: [],
           urls: {
             forgotPassword: `https://${envVars.cmsHostname}/forgotPassword?token=${TOKEN_TOKEN}`,
           },
