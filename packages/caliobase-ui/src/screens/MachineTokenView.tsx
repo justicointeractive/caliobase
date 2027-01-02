@@ -352,7 +352,7 @@ function CreateMachineTokenDialog({
             touchTarget
           )}
           value={name}
-          placeholder="Octavius read access"
+          placeholder="Website read access"
           onChange={(event) => setName(event.target.value)}
         />
       </label>

@@ -17,10 +17,10 @@ export function EmptyState(props: {
     <div className="flex flex-col content-center items-center gap-8 py-16">
       <div className="flex flex-col items-center gap-2">
         <div className="text-center text-base font-normal leading-tight text-gray-600">
-          No {plural} Found
+          No {plural} yet
         </div>
         <div className="text-center text-lg font-semibold leading-tight text-gray-600">
-          Create {indefinite(singular)} or broaden your search criteria
+          Create {indefinite(singular)} to get started
         </div>
       </div>
 

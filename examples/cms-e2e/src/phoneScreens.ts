@@ -135,7 +135,7 @@ export const screens: Screen[] = [
         route.fulfill({ json: { items: [], count: 0 } })
       );
       await page.goto('/content-editor/example');
-      await page.getByText('No Examples Found').waitFor();
+      await page.getByText('No Examples yet').waitFor();
     },
   },
   {
