@@ -31,6 +31,16 @@ await CaliobaseAuthModule.forRootAsync({
 
 Set `authRateLimit: false` to disable all built-in auth rate limits.
 
+### Who has an account
+
+Signing in, and asking for a password reset or a one-time code, gives the same
+answer with and without an account, and takes about as long. Someone without an
+account gets an email that says so. When an email can't be sent, the answer is a
+`500` and the log has the kind of error, without the address.
+
+Signing up and `GET /auth/user/existsWithEmail` do tell, because a sign-up form
+needs it.
+
 ## Machine OIDC token exchange
 
 Caliobase can exchange a trusted machine OIDC JWT for a short-lived Caliobase

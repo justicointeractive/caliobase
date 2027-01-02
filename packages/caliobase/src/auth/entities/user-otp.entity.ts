@@ -1,5 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
-import { compare, hash } from 'bcrypt';
+import { hash } from 'bcrypt';
 import { async as cryptoRandomString } from 'crypto-random-string';
 import {
   Column,
@@ -13,6 +13,7 @@ import {
 } from 'typeorm';
 import { assert } from '../../lib/assert';
 import { everyValue } from '../../lib/requireText';
+import { compareSecret, hashRounds } from '../compareSecret';
 import { BaseEntity } from './base.entity';
 import { User } from './user.entity';
 
@@ -36,9 +37,16 @@ export class UserOtp extends BaseEntity {
 export class UserOtpRepository {
   static forDataSource(dataSource: DataSource) {
     return dataSource.getRepository(UserOtp).extend({
-      async createUserOtp(user: User) {
+      /**
+       * Without an account, this takes about as long and saves nothing, so that
+       * the time doesn't tell whether there is one.
+       */
+      async createUserOtp(user: User | null) {
         const otp = await cryptoRandomString({ length: 6, type: 'numeric' });
-        const otpHash = await hash(otp, 10);
+        const otpHash = await hash(otp, hashRounds);
+        if (user == null) {
+          return { otp };
+        }
         await this.manager.connection.transaction(async (manager) => {
           await manager.delete(UserOtp, everyValue({ userId: user.id }));
           await manager.save(
@@ -81,15 +89,7 @@ export class UserOtpRepository {
             }),
           }));
 
-        const hash = fromDb?.hash;
-
-        const result = await compare(otp, hash ?? '');
-
-        if (user == null) {
-          return false;
-        }
-
-        return result;
+        return await compareSecret(otp, fromDb?.hash);
       },
     });
   }
