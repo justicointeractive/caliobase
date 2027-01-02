@@ -1,5 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
-import { compare, hash } from 'bcrypt';
+import { hash } from 'bcrypt';
 import {
   Column,
   DataSource,
@@ -10,6 +10,7 @@ import {
   RelationId,
 } from 'typeorm';
 import { everyValue } from '../../lib/requireText';
+import { compareSecret, hashRounds } from '../compareSecret';
 import { BaseEntity } from './base.entity';
 import { User } from './user.entity';
 
@@ -31,7 +32,7 @@ export class UserPasswordRepository {
   static forDataSource(dataSource: DataSource) {
     return dataSource.getRepository(UserPassword).extend({
       async setUserPassword(user: User, password: string) {
-        const hashed = await hash(password, 10);
+        const hashed = await hash(password, hashRounds);
         await this.manager.connection.transaction(async (manager) => {
           await manager.delete(UserPassword, everyValue({ userId: user.id }));
           await manager.save(
@@ -56,15 +57,7 @@ export class UserPasswordRepository {
             where: everyValue({ userId: user.id }),
           }));
 
-        const hash = fromDb?.hash;
-
-        const result = await compare(password, hash ?? '');
-
-        if (user == null) {
-          return false;
-        }
-
-        return result;
+        return await compareSecret(password, fromDb?.hash);
       },
     });
   }

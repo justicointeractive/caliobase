@@ -2,18 +2,25 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  InternalServerErrorException,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { async as cryptoRandomString } from 'crypto-random-string';
 import { addHours } from 'date-fns';
 import { omit } from 'lodash';
 import { DataSource, MoreThanOrEqual } from 'typeorm';
-import { CaliobaseConfig, formatWithToken } from '../config/config';
+import {
+  CaliobaseConfig,
+  EmailTransport,
+  formatWithToken,
+} from '../config/config';
 import { forgotPasswordEmail } from '../emails/forgotPasswordEmail';
 import { AuthRateLimitService } from './auth-rate-limit.service';
 import { EmailLayout } from '../emails/layout';
 import { otpEmail } from '../emails/otpEmail';
 import { assert } from '../lib/assert';
+import { requireEmailAddress } from '../lib/requireEmailAddress';
 import { everyValue, requireText } from '../lib/requireText';
 import { AbstractUserProfile } from './entities/abstract-user-profile.entity';
 import { PasswordResetToken } from './entities/password-reset-token.entity';
@@ -40,6 +47,8 @@ export type CreateUserRequest = {
 @Injectable()
 export class AuthService {
   providers: Map<string, SocialProvider>;
+
+  private readonly logger = new Logger('Caliobase');
 
   private readonly socialLoginRepo =
     this.dataSource.getRepository(UserSocialLogin);
@@ -257,29 +266,40 @@ export class AuthService {
   }
 
   async sendOtpByEmail(email: string) {
-    requireText(email, 'email');
+    requireEmailAddress(email);
 
     await this.authRateLimit.consume('otpRequest', normalizeEmail(email));
 
     const user = await this.findUserByEmail(email);
-    let emailBody;
-    if (user == null) {
-      emailBody = otpEmail(this.config.emailTemplates?.layout ?? EmailLayout, {
-        accountExists: false,
-      });
-    } else {
-      const { otp } = await this.userOtpRepo.createUserOtp(user);
-      emailBody = otpEmail(this.config.emailTemplates?.layout ?? EmailLayout, {
-        accountExists: true,
-        otp,
-      });
-    }
+    const { otp } = await this.userOtpRepo.createUserOtp(user);
 
-    await this.config.emailTransport.sendMail({
-      to: email,
+    await this.sendAccountEmail({
+      to: user?.email ?? normalizeEmail(email),
       subject: `One Time Password`,
-      html: emailBody,
+      html: otpEmail(
+        this.config.emailTemplates?.layout ?? EmailLayout,
+        user ? { accountExists: true, otp } : { accountExists: false }
+      ),
     });
+  }
+
+  /**
+   * Nothing in the answer or the log says which address it was, or whether it
+   * has an account. What a mail server says often has the address in it.
+   */
+  private async sendAccountEmail(
+    message: Parameters<EmailTransport['sendMail']>[0]
+  ) {
+    try {
+      await this.config.emailTransport.sendMail(message);
+    } catch (error) {
+      const { name, code } = (error ?? {}) as { name?: string; code?: string };
+      this.logger.error(
+        `The email '${message.subject}' could not be sent: ` +
+          [name, code].filter(Boolean).join(' ')
+      );
+      throw new InternalServerErrorException('the email could not be sent');
+    }
   }
 
   async deleteUser(user: User) {
@@ -304,57 +324,41 @@ export class AuthService {
   }
 
   async createAndEmailPasswordResetLink(userEmail: string) {
-    requireText(userEmail, 'email');
+    requireEmailAddress(userEmail);
 
     await this.authRateLimit.consume(
       'passwordResetRequest',
       normalizeEmail(userEmail)
     );
 
-    const user = await this.userRepo.findOneOrFail({
-      where: everyValue({ email: normalizeEmail(userEmail) }),
-    });
+    const user = await this.findUserByEmail(userEmail);
+    const token = await cryptoRandomString({ length: 128, type: 'hex' });
 
-    const html = await (async () => {
-      if (user) {
-        const token = await cryptoRandomString({
-          length: 128,
-          type: 'hex',
-        });
-
-        await this.passwordResetTokenRepo.save(
-          this.passwordResetTokenRepo.create({
-            user,
-            token,
-            validUntil: addHours(Date.now(), 1),
-          })
-        );
-
-        const html = forgotPasswordEmail(
-          this.config.emailTemplates?.layout ?? EmailLayout,
-          {
-            accountExists: true,
-            resetUrl: formatWithToken(this.config.urls.forgotPassword, token),
-            resetToken: token,
-          }
-        );
-
-        return html;
-      }
-
-      return forgotPasswordEmail(
-        this.config.emailTemplates?.layout ?? EmailLayout,
-        {
-          accountExists: false,
-        }
+    const saveToken =
+      user &&
+      this.passwordResetTokenRepo.save(
+        this.passwordResetTokenRepo.create({
+          user,
+          token,
+          validUntil: addHours(Date.now(), 1),
+        })
       );
-    })();
-
-    await this.config.emailTransport.sendMail({
-      to: userEmail,
+    const sendEmail = this.sendAccountEmail({
+      to: user?.email ?? normalizeEmail(userEmail),
       subject: `Password Reset Request`,
-      html,
+      html: forgotPasswordEmail(
+        this.config.emailTemplates?.layout ?? EmailLayout,
+        user
+          ? {
+              accountExists: true,
+              resetUrl: formatWithToken(this.config.urls.forgotPassword, token),
+              resetToken: token,
+            }
+          : { accountExists: false }
+      ),
     });
+    // Together, so that saving doesn't make the answer later for an account.
+    await Promise.all([saveToken, sendEmail]);
   }
 
   async setPasswordWithResetToken(resetToken: string, newPassword: string) {
