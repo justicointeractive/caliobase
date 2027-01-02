@@ -22,11 +22,11 @@ describe('createEditorJsTools', () => {
   });
 
   it('merges host-declared Editor.js tools with Caliobase built-ins', () => {
-    class KidCentralHeroTool {}
+    class ExampleHeroTool {}
 
     const tools = createEditorJsTools({
       tools: {
-        'kidcentral/hero': KidCentralHeroTool,
+        'example/hero': ExampleHeroTool,
       },
       uploadImageFile,
       uploadFile,
@@ -36,7 +36,7 @@ describe('createEditorJsTools', () => {
     expect(tools.list).toBeDefined();
     expect(tools.image).toBeDefined();
     expect(tools.attaches).toBeDefined();
-    expect(tools['kidcentral/hero']).toBe(KidCentralHeroTool);
+    expect(tools['example/hero']).toBe(ExampleHeroTool);
   });
 
   it('lets host applications override a built-in tool intentionally', () => {

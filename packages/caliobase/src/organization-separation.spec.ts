@@ -396,17 +396,17 @@ describe('separation between organizations', () => {
 
     it("B can't change A's record", async () => {
       const page = await newPage(ownerA);
-      const { body } = await ownerB.patch(`/sep-page/${page.id}`, {
+      const { status } = await ownerB.patch(`/sep-page/${page.id}`, {
         title: 'Changed',
       });
-      expect(body.items).toEqual([]);
+      expect(status).toBe(404);
       expect(await count(Page, { id: page.id, title: 'About' })).toBe(1);
     });
 
     it("B can't delete A's record", async () => {
       const page = await newPage(ownerA);
-      const { body } = await ownerB.delete(`/sep-page/${page.id}`);
-      expect(body.items).toEqual([]);
+      const { status } = await ownerB.delete(`/sep-page/${page.id}`);
+      expect(status).toBe(404);
       expect(await count(Page, { id: page.id })).toBe(1);
     });
 
@@ -506,9 +506,11 @@ describe('separation between organizations', () => {
         (await ownerB.get(`/sep-shared/${shared.id}`)).body.item ?? null
       ).toBeNull();
       expect(
-        (await ownerB.patch(`/sep-shared/${shared.id}`, { title: 'x' })).body
-          .items
-      ).toEqual([]);
+        (await ownerB.patch(`/sep-shared/${shared.id}`, { title: 'x' })).status
+      ).toBe(404);
+      expect(
+        (await ownerA.get(`/sep-shared/${shared.id}`)).body.item
+      ).toMatchObject({ title: 'Budget 2' });
     });
 
     it('does not let a public token use acl records', async () => {
@@ -1775,8 +1777,14 @@ describe('record types that apps already have', () => {
           { organizationId: b.organization.id },
           { platform: 'x' }
         )
-      ).body.items
-    ).toEqual([]);
+      ).status
+    ).toBe(404);
+    expect(
+      await module.get(DataSource).getRepository(Device).countBy({
+        id: created.body.item.id,
+        platform: 'android',
+      })
+    ).toBe(1);
   });
 
   it('a person can save their own row again, and nobody else can', async () => {

@@ -76,13 +76,13 @@ describe('machine auth', () => {
     );
 
     const result = await service.createMachineToken(requestUser, {
-      name: 'octavius',
+      name: 'example-bot',
       roles: ['guest'],
     });
 
     expect(result.token).toMatch(/^cbm_/);
     expect(result.machineAccessToken).toMatchObject({
-      name: 'octavius',
+      name: 'example-bot',
       organizationId: 'org_0',
       userId: 'user_machine',
       roles: ['guest'],
@@ -90,7 +90,7 @@ describe('machine auth', () => {
     expect(userRepo.create).toHaveBeenCalledWith(
       expect.objectContaining({
         email: expect.stringMatching(
-          /^machine\+octavius-[0-9a-f]{12}@caliobase\.local$/
+          /^machine\+example-bot-[0-9a-f]{12}@caliobase\.local$/
         ),
         emailVerified: true,
       })
@@ -110,7 +110,7 @@ describe('machine auth', () => {
     const machineTokenRepo = createRepoMock();
     machineTokenRepo.findOne.mockResolvedValue({
       id: 'mat_123',
-      name: 'octavius',
+      name: 'example-bot',
       tokenPrefix: 'cbm_testtok',
       tokenHash: hashMachineToken('cbm_testtoken'),
       organizationId: 'org_0',
@@ -153,7 +153,7 @@ describe('machine auth', () => {
     const machineTokenRepo = createRepoMock();
     machineTokenRepo.findOne.mockResolvedValue({
       id: 'mat_123',
-      name: 'octavius',
+      name: 'example-bot',
       tokenPrefix: 'cbm_testtok',
       tokenHash: hashMachineToken('cbm_testtoken'),
       organizationId: 'org_0',
@@ -195,7 +195,7 @@ describe('machine auth', () => {
     machineTokenRepo.find.mockResolvedValue([
       {
         id: 'mat_123',
-        name: 'octavius',
+        name: 'example-bot',
         tokenPrefix: 'cbm_testtok',
         organizationId: 'org_0',
         userId: 'user_machine',
@@ -224,7 +224,7 @@ describe('machine auth', () => {
   it('revokes a machine token in the request organization', async () => {
     const token = {
       id: 'mat_123',
-      name: 'octavius',
+      name: 'example-bot',
       tokenPrefix: 'cbm_testtok',
       organizationId: 'org_0',
       userId: 'user_machine',
@@ -286,7 +286,7 @@ describe('machine auth', () => {
     publicJwk.use = 'sig';
 
     const oidcToken = await new SignJWT({
-      sub: 'repo:justicointeractive/nats2015s:environment:staging',
+      sub: 'repo:example/site:environment:staging',
     })
       .setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
       .setIssuer('https://oidc.example.test')
@@ -308,10 +308,10 @@ describe('machine auth', () => {
           jwks: { keys: [publicJwk] },
           subjects: [
             {
-              subject: 'repo:justicointeractive/nats2015s:environment:staging',
+              subject: 'repo:example/site:environment:staging',
               userId: 'user_machine',
               organizationId: 'org_0',
-              name: 'nats2015s staging',
+              name: 'example staging',
             },
           ],
         },
@@ -333,10 +333,10 @@ describe('machine auth', () => {
       tokenType: 'Bearer',
       expiresIn: 3600,
       machineIdentity: {
-        id: 'oidc:https://oidc.example.test:repo:justicointeractive/nats2015s:environment:staging',
-        name: 'nats2015s staging',
+        id: 'oidc:https://oidc.example.test:repo:example/site:environment:staging',
+        name: 'example staging',
         issuer: 'https://oidc.example.test',
-        subject: 'repo:justicointeractive/nats2015s:environment:staging',
+        subject: 'repo:example/site:environment:staging',
         audience: 'caliobase-machine-auth',
         organizationId: 'org_0',
         userId: 'user_machine',

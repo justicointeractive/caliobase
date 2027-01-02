@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   BadRequestException,
   Injectable,
   NotFoundException,
@@ -67,9 +68,11 @@ export class OrganizationService {
   }
 
   async getOrganizationById(organizationId: string) {
-    return await this.orgRepo.findOneOrFail({
+    const organization = await this.orgRepo.findOne({
       where: everyValue({ id: organizationId }),
     });
+    assert(organization, NotFoundException, 'there is no such organization');
+    return organization;
   }
 
   async createOrganization(
@@ -134,6 +137,7 @@ export class OrganizationService {
   }
 
   async createGuestAccessToken(organizationId: string) {
+    await this.getOrganizationById(organizationId);
     return await this.jwtSigner.sign({
       organizationId,
     });
@@ -248,6 +252,15 @@ export class OrganizationService {
     const user = await this.userRepo.findOneOrFail({
       where: everyValue({ id: userId }),
     });
+
+    const isMember = await this.memberRepo.exists({
+      where: everyValue({ userId: user.id, organizationId: organization.id }),
+    });
+    assert(
+      !isMember,
+      ConflictException,
+      'this person is already a member of the organization'
+    );
 
     await this.memberRepo.insert({ user, organization, roles });
 

@@ -280,7 +280,7 @@ function CreateMachineTokenDialog({
         <input
           className="rounded border border-gray-300 px-3 py-2 font-normal"
           value={name}
-          placeholder="Octavius read access"
+          placeholder="Website read access"
           onChange={(event) => setName(event.target.value)}
         />
       </label>

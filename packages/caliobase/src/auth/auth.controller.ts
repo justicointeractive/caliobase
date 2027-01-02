@@ -191,8 +191,11 @@ export function createAuthController<
     @MinLength(1)
     @ApiProperty({
       type: String,
-      enum: socialProviders.map((p) => p.name),
-      enumName: 'SocialProviderName',
+      // an enum without values would be described as a number
+      ...(socialProviders.length > 0 && {
+        enum: socialProviders.map((p) => p.name),
+        enumName: 'SocialProviderName',
+      }),
     })
     provider!: string;
   }

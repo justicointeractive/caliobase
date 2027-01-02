@@ -32,7 +32,7 @@ describe('MachineTokenListView', () => {
       data: [
         {
           id: 'mat_1',
-          name: 'Octavius read access',
+          name: 'Website read access',
           tokenPrefix: 'cbm_abc123',
           organizationId: 'org_1',
           userId: 'user_machine',
@@ -48,7 +48,7 @@ describe('MachineTokenListView', () => {
 
     render(<MachineTokenListView />);
 
-    expect(await screen.findByText('Octavius read access')).toBeTruthy();
+    expect(await screen.findByText('Website read access')).toBeTruthy();
     expect(screen.getByText('cbm_abc123')).toBeTruthy();
     expect(screen.getByText('Active')).toBeTruthy();
     expect(mockRequest).toHaveBeenCalledWith(

@@ -46,10 +46,10 @@ await CaliobaseAuthModule.forRootAsync({
       audience: 'caliobase-machine-auth',
       subjects: [
         {
-          subject: 'repo:justicointeractive/nats2015s:environment:staging',
-          userId: 'user_machine_octavius',
-          organizationId: 'org_nats2015s',
-          name: 'nats2015s staging automation',
+          subject: 'repo:example/site:environment:staging',
+          userId: 'user_machine_example',
+          organizationId: 'org_example',
+          name: 'example staging automation',
         },
       ],
     },
@@ -104,10 +104,32 @@ A mark on a controller is for all of its routes, and a mark on a route wins over
 it. A public token isn't a member, and neither is someone who only signed up, so
 they can use only the last two kinds.
 
+There is no mark for "anyone with a token", because anyone can get a public token
+without an account, so it would keep nobody out. Use one of these instead:
+
+- `@RequireRoleOrHigher('guest')` for everyone who is a member;
+- `@Public()` for a route that also works without a token. It can look at
+  `request.user` itself, for example to ask for an account:
+
+  ```ts
+  @Get('mine')
+  @Public()
+  mine(@Request() { user }: { user?: CaliobaseRequestUser }) {
+    if (!user?.user) {
+      throw new UnauthorizedException('sign in first');
+    }
+  }
+  ```
+
+Other things to know:
+
 - **Record types** don't need marks. Their `accessPolicy` decides, before the
   request is checked for anything else. Routes that you add with
   `controller.extend` are your own, so they need a mark unless they are for staff.
 - **Uploads** are for staff.
+- **A token stops working** when its person was removed from the organization, or
+  when the account or the organization is gone. It is then like sending none:
+  public routes still work, and the others answer `401`.
 - **Websocket messages** follow the same marks, on the gateway or on a
   `@SubscribeMessage()` handler. Send the token when connecting, with socket.io's
   `auth: { token }` or an `Authorization` header. It is checked on every message.
@@ -350,6 +372,27 @@ And what else a site may notice:
 - A file's address has a random part, so the same name never replaces a file.
 - Adding and removing links works at a many-to-many address, such as
   `POST /page/:pageId/tags/:tagId`, for people who can change the page.
+
+## Upgrading from 0.9
+
+API 0.10 gives a clear answer where 0.9 gave a misleading one. There are no new
+settings or migrations. Coming from an older version, follow its part below first.
+Check whether your clients rely on one of these:
+
+| Request                                                                  | 0.9                         | 0.10                                                  |
+| ------------------------------------------------------------------------ | --------------------------- | ----------------------------------------------------- |
+| `PATCH` or `DELETE` of a record that isn't there, or that they can't see | `200` with no `items`       | `404`, and the same message for both                  |
+| `PATCH` or `DELETE` of a record that they can see and may not change     | `200` with no `items`       | `401`                                                 |
+| A token of someone who was removed, or whose account is gone             | `500`, on public routes too | `401`. Public routes work as they do without a token  |
+| A public token of an organization that isn't there                       | `500`, on public routes too | The same                                              |
+| Asking for a token for an organization that isn't there                  | `201`, or `500` to join it  | `404`. That includes a site without its first account |
+| Accepting an invitation as someone who is already a member               | `500`                       | `409`, and the invitation stays valid                 |
+
+- A script that deletes a record twice gets a `404` the second time.
+- With `socialProviders: []`, the API description has the provider as text. Before,
+  it was a number without possible values. Generate your client again to get that.
+- A service's own `update` and `remove` still return an empty list when nothing
+  matches. Only the addresses answer differently.
 
 ## Upgrading from 0.8
 

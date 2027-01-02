@@ -72,45 +72,55 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super(jwtStrategyOptions);
   }
 
+  /**
+   * Who sent the request, or null when the token's person or organization isn't
+   * there any more. That is like sending no token: public routes still work.
+   */
   async validate({
     userId,
     organizationId,
     machine,
-  }: CaliobaseJwtPayload): Promise<CaliobaseRequestUser> {
+  }: CaliobaseJwtPayload): Promise<CaliobaseRequestUser | null> {
     // member of organization
     if (userId && organizationId) {
-      const member = await this.memberRepo.findOneOrFail({
+      const member = await this.memberRepo.findOne({
         where: everyValue({ userId, organizationId }),
         relations: ['user', 'organization'],
       });
-      return {
-        user: member.user,
-        organization: member.organization,
-        member,
-        ...(machine && { machine: true }),
-      };
+      return (
+        member && {
+          user: member.user,
+          organization: member.organization,
+          member,
+          ...(machine && { machine: true }),
+        }
+      );
     }
     // authed user but no organization context
     if (userId) {
-      const user = await this.userRepo.findOneOrFail({
+      const user = await this.userRepo.findOne({
         where: everyValue({ id: userId }),
       });
-      return {
-        user,
-        member: null,
-        organization: null,
-      };
+      return (
+        user && {
+          user,
+          member: null,
+          organization: null,
+        }
+      );
     }
     // anonymous access to organization
     if (organizationId) {
-      const organization = await this.orgRepo.findOneOrFail({
+      const organization = await this.orgRepo.findOne({
         where: everyValue({ id: organizationId }),
       });
-      return {
-        user: null,
-        member: null,
-        organization: organization,
-      };
+      return (
+        organization && {
+          user: null,
+          member: null,
+          organization: organization,
+        }
+      );
     }
     // unauthed user in no org context
     return {
