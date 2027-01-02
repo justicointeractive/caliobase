@@ -23,6 +23,11 @@ describe('describeDeleteProblem', () => {
       'isn’t allowed to delete',
     ],
     [
+      'a record that this person can only read',
+      rejected(401, "user is not authorized to delete this 'Staff'"),
+      'isn’t allowed to delete',
+    ],
+    [
       'a record out of reach',
       new RecordRefusedError('not-allowed'),
       'isn’t allowed to delete',
@@ -57,12 +62,12 @@ describe('describeDeleteProblem', () => {
     );
   });
 
-  it.each([new RecordRefusedError('deleted'), rejected(404, 'Not Found')])(
-    'says when the record was already deleted',
-    (error) => {
-      expect(describeProblem(error).title).toBe(
-        'This staff member was already deleted'
-      );
-    }
-  );
+  it.each([
+    new RecordRefusedError('deleted'),
+    rejected(404, "there is no such 'Staff'"),
+  ])('says when the record was already deleted', (error) => {
+    expect(describeProblem(error).title).toBe(
+      'This staff member was already deleted'
+    );
+  });
 });

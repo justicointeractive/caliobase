@@ -31,6 +31,16 @@ await CaliobaseAuthModule.forRootAsync({
 
 Set `authRateLimit: false` to disable all built-in auth rate limits.
 
+### Who has an account
+
+Signing in, and asking for a password reset or a one-time code, gives the same
+answer with and without an account, and takes about as long. Someone without an
+account gets an email that says so. When an email can't be sent, the answer is a
+`500` and the log has the kind of error, without the address.
+
+Signing up and `GET /auth/user/existsWithEmail` do tell, because a sign-up form
+needs it.
+
 ## Machine OIDC token exchange
 
 Caliobase can exchange a trusted machine OIDC JWT for a short-lived Caliobase
@@ -46,10 +56,10 @@ await CaliobaseAuthModule.forRootAsync({
       audience: 'caliobase-machine-auth',
       subjects: [
         {
-          subject: 'repo:justicointeractive/nats2015s:environment:staging',
-          userId: 'user_machine_octavius',
-          organizationId: 'org_nats2015s',
-          name: 'nats2015s staging automation',
+          subject: 'repo:example/site:environment:staging',
+          userId: 'user_machine_example',
+          organizationId: 'org_example',
+          name: 'example staging automation',
         },
       ],
     },
@@ -104,10 +114,32 @@ A mark on a controller is for all of its routes, and a mark on a route wins over
 it. A public token isn't a member, and neither is someone who only signed up, so
 they can use only the last two kinds.
 
+There is no mark for "anyone with a token", because anyone can get a public token
+without an account, so it would keep nobody out. Use one of these instead:
+
+- `@RequireRoleOrHigher('guest')` for everyone who is a member;
+- `@Public()` for a route that also works without a token. It can look at
+  `request.user` itself, for example to ask for an account:
+
+  ```ts
+  @Get('mine')
+  @Public()
+  mine(@Request() { user }: { user?: CaliobaseRequestUser }) {
+    if (!user?.user) {
+      throw new UnauthorizedException('sign in first');
+    }
+  }
+  ```
+
+Other things to know:
+
 - **Record types** don't need marks. Their `accessPolicy` decides, before the
   request is checked for anything else. Routes that you add with
   `controller.extend` are your own, so they need a mark unless they are for staff.
 - **Uploads** are for staff.
+- **A token stops working** when its person was removed from the organization, or
+  when the account or the organization is gone. It is then like sending none:
+  public routes still work, and the others answer `401`.
 - **Websocket messages** follow the same marks, on the gateway or on a
   `@SubscribeMessage()` handler. Send the token when connecting, with socket.io's
   `auth: { token }` or an `Authorization` header. It is checked on every message.
@@ -351,6 +383,111 @@ And what else a site may notice:
 - Adding and removing links works at a many-to-many address, such as
   `POST /page/:pageId/tags/:tagId`, for people who can change the page.
 
+## Upgrading from 0.9
+
+API 0.10 gives a clear answer where 0.9 gave a misleading one. There are no new
+settings or migrations. Coming from an older version, follow its part below first.
+Check whether your clients rely on one of these:
+
+| Request                                                                  | 0.9                         | 0.10                                                  |
+| ------------------------------------------------------------------------ | --------------------------- | ----------------------------------------------------- |
+| `PATCH` or `DELETE` of a record that isn't there, or that they can't see | `200` with no `items`       | `404`, and the same message for both                  |
+| The same with `If-Match`, for a type with a version column               | `412`                       | `404`, or `401` as in the next row                    |
+| `PATCH` or `DELETE` of a record that they can see and may not change     | `200` with no `items`       | `401`                                                 |
+| A token of someone who was removed, or whose account is gone             | `500`, on public routes too | `401`. Public routes work as they do without a token  |
+| A public token of an organization that isn't there                       | `500`, on public routes too | The same                                              |
+| Asking for a token for an organization that isn't there                  | `201`, or `500` to join it  | `404`. That includes a site without its first account |
+| Accepting an invitation as someone who is already a member               | `500`                       | `409`, and the invitation stays valid                 |
+
+- A script that deletes a record twice gets a `404` the second time.
+- Look for clients that read an empty `items` as "it's gone, make it again". They
+  now get an error instead, and may stop without saying so. Look above all at
+  installed apps, because people keep using old versions. See "Keeping the empty
+  answer for one type" below.
+- With `socialProviders: []`, the API description has the provider as text. Before,
+  it was a number without possible values. Generate your client again to get that.
+- A service's own `update` and `remove` still return an empty list when nothing
+  matches. Only the addresses answer differently.
+
+### Keeping the empty answer for one type
+
+Say that an installed app registers each phone as a record, changes that record
+when the language changes, and registers again when `items` comes back empty. Until
+nobody uses that version any more, replace the type's `PATCH` with one that
+answers as in 0.9:
+
+```ts
+import { Inject } from '@nestjs/common';
+import {
+  CaliobaseEntity,
+  CaliobaseRequestUser,
+  getIfMatch,
+} from '@caliobase/caliobase';
+
+/** Gives a method the address, access rule and API description of another. */
+const SameRouteAs =
+  (original: object): MethodDecorator =>
+  (_target, _name, { value }) => {
+    for (const key of Reflect.getMetadataKeys(original)) {
+      const metadata = Reflect.getMetadata(key, original);
+      Reflect.defineMetadata(key, metadata, value as object);
+    }
+  };
+
+@CaliobaseEntity<Phone>({
+  controller: {
+    name: 'phone',
+    extend(ControllerClass, ServiceClass) {
+      // named after the type, because generated clients use this name
+      class PhoneController extends ControllerClass {
+        constructor(
+          @Inject(ServiceClass) service: InstanceType<typeof ServiceClass>
+        ) {
+          super(service);
+        }
+
+        @SameRouteAs(ControllerClass.prototype.update)
+        override async update(
+          { id }: Partial<Phone>,
+          changes: Partial<Phone>,
+          request: { user: CaliobaseRequestUser }
+        ) {
+          const { user } = request;
+          const options = {
+            user,
+            organization: user.organization,
+            ifMatch: getIfMatch(request),
+          };
+          return {
+            items: await this.service.update({ id }, changes, options),
+          };
+        }
+      }
+      return PhoneController;
+    },
+  },
+  accessPolicy: [
+    {
+      effect: 'allow',
+      action: ['create', 'update'],
+      items: ({ user }) => ({ userId: user.user?.id }),
+    },
+  ],
+})
+export class Phone {
+  // ...
+}
+```
+
+- A record that isn't there, or that they may not change, is a `200` with no
+  `items` again. Someone that the rule doesn't let change any still gets a `401`.
+- The type's other routes, and all other types, answer as in 0.10. To keep the
+  empty answer for `DELETE` too, replace `remove` in the same way. It gets the
+  address and the request, and calls `this.service.remove({ id }, options)`.
+- `ifMatch` only matters for a type with a version column: see "Two people editing
+  the same record". A save through the replaced `PATCH` still gets a `412` when the
+  record changed, but its answer has no `ETag`. Read the record again to get one.
+
 ## Upgrading from 0.8
 
 API 0.9 and admin 0.5 update the packages that Caliobase uses. Routes, records and
@@ -548,7 +685,8 @@ If-Match: "3.Zk1q0aXv9LwB2c-d"
 | Request                                                     | Result                                                     |
 | ----------------------------------------------------------- | ---------------------------------------------------------- |
 | The stored record is still at that version                  | Saved. The response has the new `ETag`                     |
-| The record was changed or deleted since                     | `412 Precondition Failed`, and nothing is changed          |
+| The record was changed since                                | `412 Precondition Failed`, and nothing is changed          |
+| The record was deleted since                                | `404`. A `PUT` gets `412` and doesn't make it again        |
 | No `If-Match`, as from scripts and older clients            | Saved. The version still moves on, so other editors notice |
 | Two requests for the same version arrive at the same moment | One is saved and the other gets `412`                      |
 

@@ -106,12 +106,16 @@ export async function saveVersioned<T>(
       return result;
     }
     if (ifMatch != null) {
-      throw new PreconditionFailedException(
-        'this record was changed or deleted after it was read'
-      );
+      throw changedFirst();
     }
   }
   throw new ConflictException('this record is being changed too often');
+}
+
+export function changedFirst() {
+  return new PreconditionFailedException(
+    'this record was changed or deleted after it was read'
+  );
 }
 
 /** Like `saveVersioned`, and answers 409 when other records use these ones. */
@@ -144,10 +148,6 @@ export async function claimVersions(
   if (versionColumn == null) {
     return undefined;
   }
-  if (ifMatch != null && records.length === 0) {
-    return staleRecord;
-  }
-
   for (const record of records) {
     const version = Number(versionColumn.getEntityValue(record));
     if (Array.isArray(ifMatch) && !ifMatch.includes(version)) {

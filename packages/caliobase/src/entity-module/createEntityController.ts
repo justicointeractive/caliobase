@@ -3,6 +3,7 @@ import {
   Delete,
   Get,
   Inject,
+  NotFoundException,
   Param,
   Patch,
   Post,
@@ -22,7 +23,7 @@ import {
   ApiQuery,
 } from '@nestjs/swagger';
 import { ValidatorOptions } from 'class-validator';
-import { DeepPartial } from 'typeorm';
+import { DeepPartial, FindOptionsWhere } from 'typeorm';
 import { ToFindOptions } from '.';
 import { CaliobaseRequestUser, Organization } from '../auth';
 import { getAclEntity } from '../auth/acl/getAclEntityAndProperty';
@@ -42,7 +43,11 @@ import {
   PaginationItemsResponse,
 } from '../lib/envelopes';
 import { ICaliobaseController } from './ICaliobaseController';
-import { ICaliobaseService, ICaliobaseServiceType } from './ICaliobaseService';
+import {
+  ICaliobaseService,
+  ICaliobaseServiceOptions,
+  ICaliobaseServiceType,
+} from './ICaliobaseService';
 import { RequestUser } from './RequestUser';
 import { createAclController } from './createAclController';
 import { createManyToManyController } from './createManyToManyController';
@@ -91,6 +96,29 @@ export function createEntityController<
     }
 
     return { organization: { id: organizationId } };
+  }
+
+  /**
+   * Why there was nothing to change. It only says that the record is there to
+   * someone who can read it.
+   */
+  async function whyNotFound(
+    action: 'update' | 'delete',
+    service: ICaliobaseService<TEntity, TCreate, TUpdate>,
+    where: FindOptionsWhere<TEntity>,
+    options: ICaliobaseServiceOptions
+  ) {
+    const canRead = await service.findOne({ where }, options).catch((error) => {
+      if (error instanceof UnauthorizedException) {
+        return null;
+      }
+      throw error;
+    });
+    return canRead
+      ? new UnauthorizedException(
+          `user is not authorized to ${action} this '${Entity.name}'`
+        )
+      : new NotFoundException(`there is no such '${Entity.name}'`);
   }
 
   const AclEntity = getAclEntity(ControllerService.Entity);
@@ -315,20 +343,21 @@ export function createEntityController<
       ) {
         const { user } = request;
         assert(user, UnauthorizedException);
-        const items = await this.service.update(
-          pickColumnProperties(primaryColumns, params as unknown),
-          updateDto,
-          {
-            user,
-            ...getOwnerIdMixIn(user),
-            ifMatch: getIfMatch(request),
-          }
-        );
+        const where = pickColumnProperties(primaryColumns, params as unknown);
+        const options = {
+          user,
+          ...getOwnerIdMixIn(user),
+          ifMatch: getIfMatch(request),
+        };
+        const updated = await this.service.update(where, updateDto, options);
+        if (updated.length === 0) {
+          throw await whyNotFound('update', this.service, where, options);
+        }
         return withEntityTag(
           request,
           versionProperty,
-          items[0],
-          new PaginationItemsResponse(items)
+          updated[0],
+          new PaginationItemsResponse(updated)
         );
       }
 
@@ -341,16 +370,17 @@ export function createEntityController<
       async remove(@Param() params: unknown, @Request() request: RequestUser) {
         const { user } = request;
         assert(user, UnauthorizedException);
-        return new PaginationItemsResponse(
-          await this.service.remove(
-            pickColumnProperties(primaryColumns, params),
-            {
-              user,
-              ...getOwnerIdMixIn(user),
-              ifMatch: getIfMatch(request),
-            }
-          )
-        );
+        const where = pickColumnProperties(primaryColumns, params);
+        const options = {
+          user,
+          ...getOwnerIdMixIn(user),
+          ifMatch: getIfMatch(request),
+        };
+        const removed = await this.service.remove(where, options);
+        if (removed.length === 0) {
+          throw await whyNotFound('delete', this.service, where, options);
+        }
+        return new PaginationItemsResponse(removed);
       }
     }
 

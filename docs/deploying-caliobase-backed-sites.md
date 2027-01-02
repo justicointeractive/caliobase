@@ -2,7 +2,7 @@
 
 This guide captures the deployment pattern we want downstream app repos to use when a public site is backed by a Caliobase CMS/API runtime.
 
-It is based on the AgriAmerica and KidCentral CNY app-repo stacks. The goal is to keep each site cheap, repeatable, and easy to review by sharing infrastructure where it makes sense while keeping app-specific content, secrets, and deploy workflows isolated.
+The goal is to keep each site cheap, repeatable, and easy to review by sharing infrastructure where it makes sense while keeping app-specific content, secrets, and deploy workflows isolated.
 
 ## Recommended shape
 
@@ -42,10 +42,10 @@ const database = new SharedDatabaseDatabase(this, 'ContentDatabase', {
   databaseInstanceName: databaseName,
   sharedDatabase: {
     defaultPort: ec2.Port.tcp(5432),
-    instanceIdentifier: 'shareddb-1',
-    secret: 'shared/shareddb-1',
+    instanceIdentifier: 'shared-database',
+    secret: 'shared/shared-database',
     vpc,
-    securityGroups: ['sg-0eabf5aaeb0ef6594'],
+    securityGroups: ['sg-0123456789abcdef0'],
   },
   removalPolicy: cdk.RemovalPolicy.RETAIN,
 });
@@ -99,8 +99,8 @@ Give the key a stable, site-specific `keyName` when you need predictable secret 
 Use `@ji-constructs/loadbalanced-ecs-service` to attach the API/CMS service to the shared HTTPS listener:
 
 ```ts
-const cmsApiOriginHostname = 'example-site-api.justicointeractive.com';
-const sharedAlbHttpsListenerArn = 'arn:aws:elasticloadbalancing:us-east-1:435258747813:listener/app/...';
+const cmsApiOriginHostname = 'example-site-api.example.com';
+const sharedAlbHttpsListenerArn = 'arn:aws:elasticloadbalancing:us-east-1:123456789012:listener/app/...';
 
 const sharedAlb = new LoadBalancedService(this, 'SharedAlb', {
   listener: sharedAlbHttpsListenerArn,
@@ -108,7 +108,7 @@ const sharedAlb = new LoadBalancedService(this, 'SharedAlb', {
 
 sharedAlb.addTarget('CmsApiTarget', {
   domainName: cmsApiOriginHostname,
-  route53ZoneName: 'justicointeractive.com',
+  route53ZoneName: 'example.com',
   healthCheck: { path: '/api/health' },
   service: cmsApiService as unknown as ecs.Ec2Service,
 });

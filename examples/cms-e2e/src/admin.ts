@@ -51,7 +51,9 @@ export class ExampleApi {
   /** Keeps the list on one page for the tests that look for a record there. */
   async removeCreated() {
     for (const id of this.createdIds) {
-      await this.remove(id);
+      if (await this.read(id)) {
+        await this.remove(id);
+      }
     }
   }
 

@@ -111,7 +111,8 @@ methods, call methods with JSON arguments, log in, and exchange machine tokens.
 
 ### Upgrading a site
 
-See [Upgrading from 0.8](packages/caliobase/README.md#upgrading-from-08) and
+See [Upgrading from 0.9](packages/caliobase/README.md#upgrading-from-09),
+[Upgrading from 0.8](packages/caliobase/README.md#upgrading-from-08) and
 [Upgrading from 0.7](packages/caliobase/README.md#upgrading-from-07).
 
 ## ☁ Nx Cloud

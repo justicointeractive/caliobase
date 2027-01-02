@@ -135,6 +135,7 @@ describe('describeSaveProblem', () => {
     'only members with one of these roles can do this: owner, manager, writer',
     "user is not authorized to perform 'update' on 'Page'",
     "user is not authorized to create this 'Page'",
+    "user is not authorized to update this 'Page'",
     "'Page' has no access rule, so nobody can use it",
     'access token supplied is not applicable to this organization context',
   ])('knows that "%s" is not about the sign-in', (message) => {

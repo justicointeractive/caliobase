@@ -348,7 +348,8 @@ describe.each(databases)(
       const { url, tag } = await create('/versioned_page', { title: 'First' });
       await request.delete(url).set({ authorization }).expect(200);
 
-      await save(url, { title: 'Second' }, tag).expect(412);
+      await save(url, { title: 'Second' }, tag).expect(404);
+      expect((await read(url)).body.item).toBeNull();
     });
 
     it('tells subscribers about each save and delete once', async () => {
@@ -376,7 +377,7 @@ describe.each(databases)(
 
       await remove(url, saved.headers['etag']).expect(200);
       expect((await read(url)).body.item).toBeNull();
-      await remove(url, saved.headers['etag']).expect(412);
+      await remove(url, saved.headers['etag']).expect(404);
     });
 
     it('deletes without comparing when a client sends no tag', async () => {
@@ -385,8 +386,7 @@ describe.each(databases)(
 
       const deleted = await remove(url).expect(200);
       expect(deleted.body.items).toHaveLength(1);
-      const again = await remove(url).expect(200);
-      expect(again.body.items).toHaveLength(0);
+      await remove(url).expect(404);
     });
 
     itWhenSimultaneous(

@@ -30,8 +30,10 @@ import {
 import { AccessPolicies } from './decorators/AccessPolicies.decorator';
 import { entityServiceQueryBuilder } from './entityServiceQueryBuilder';
 import {
+  changedFirst,
   claimVersions,
   deleteIfMatch,
+  getVersionProperty,
   IfMatch,
   saveVersioned,
   VersionedWork,
@@ -270,6 +272,9 @@ export function createEntityService<
             organization,
             user,
           });
+        }
+        if (ifMatch != null && getVersionProperty(entityType)) {
+          throw changedFirst();
         }
         assertSameKey(
           manager.connection.getMetadata(entityType),

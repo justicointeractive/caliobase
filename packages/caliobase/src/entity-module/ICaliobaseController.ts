@@ -24,8 +24,8 @@ export interface ICaliobaseController<TEntity> {
     user: RequestUser
   ): Promise<{ item: TEntity | null }>;
   update(
-    body: DeepPartial<TEntity>,
     params: DeepPartial<TEntity>,
+    body: DeepPartial<TEntity>,
     req: RequestUser
   ): Promise<{ items: TEntity[] }>;
   remove(
