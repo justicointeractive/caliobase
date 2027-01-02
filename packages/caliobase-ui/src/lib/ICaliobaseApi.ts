@@ -87,6 +87,11 @@ export type ICaliobaseApi = {
       ICaliobaseRequestPasswordResetRequest,
       void
     >;
+    /** Clients that were generated before 2023 don't have it. */
+    resetWithToken?: ICaliobaseApiRequestWithBody<
+      { token: string; password: string },
+      void
+    >;
     listUserMemberships: ICaliobaseApiRequestNoBody<CaliobaseMember[]>;
   };
   organization: {

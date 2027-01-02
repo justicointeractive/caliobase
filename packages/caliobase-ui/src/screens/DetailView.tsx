@@ -1,122 +1,239 @@
 import { faExternalLinkSquare } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import clsx from 'clsx';
-import { useCallback } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { get } from 'lodash';
+import { useCallback, useRef, useState } from 'react';
+import { useHref, useNavigate, useParams } from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
-import { ConfirmButton } from '../components/ConfirmButton';
-import { PendingButton } from '../components/PendingButton';
-import { FormContextProvider } from '../components/data/FormContext';
-import { ItemView } from '../components/data/ItemView';
+import { LoadProblem } from '../components/LoadProblem';
 import { useContentType } from '../hooks/useContentType';
 import { assert } from '../lib/assert';
+import { getEntityTag, getResponseStatus } from '../lib/errorResponse';
+import { isSameValue } from '../lib/isSameValue';
+import { RecordRefusedError } from '../lib/recordProblem';
 import { FocusView } from '../patterns/FocusView';
+import { RecordEditor } from '../patterns/RecordEditor';
+import { FullHeightLoader } from './FullScreenLoader';
+
+type EditableItem = { id?: string };
+
+type LoadedRecord =
+  | { status: 'ready'; item: EditableItem }
+  | { status: 'missing' }
+  | { status: 'failed'; error: unknown };
 
 export function DetailView() {
   const { contentType, itemId } = useParams();
-
   assert(contentType);
 
+  const [createdItemId, setCreatedItemId] = useState<string>();
+
+  return (
+    <RecordView
+      key={`${contentType}/${itemId ?? 'create'}`}
+      contentType={contentType}
+      itemId={itemId}
+      isJustCreated={itemId != null && itemId === createdItemId}
+      onCreated={setCreatedItemId}
+    />
+  );
+}
+
+function RecordView({
+  contentType,
+  itemId,
+  isJustCreated,
+  onCreated,
+}: {
+  contentType: string;
+  itemId?: string;
+  isJustCreated: boolean;
+  onCreated: (id: string) => void;
+}) {
   const navigate = useNavigate();
+  const latestUrl = useHref('.');
+
+  const entityTagRef = useRef<string>();
+  const createdIdRef = useRef<string>();
 
   const {
     contentTypeApi,
     fields,
     createInstance,
-    save,
-    label: { plural },
+    saveRecord,
+    removeRecord,
+    label: { singular, plural },
     accessories,
-    ...contentTypeDescription
+    frontEndUrl,
   } = useContentType(contentType);
 
-  const [item, setItem] = useAsyncEffectState(
+  // A renewed sign-in changes the API object. That must not load the record
+  // again, because it would replace what the person typed.
+  const [record, setRecord, { reload }] = useAsyncEffectState<
+    undefined,
+    LoadedRecord
+  >(
     undefined,
     async (signal) => {
-      if (itemId == null || itemId === 'create') {
-        return createInstance();
+      if (itemId == null) {
+        return { status: 'ready', item: createInstance() };
       }
-
-      const response = await contentTypeApi?.findOne(itemId, {
-        signal,
-      });
-
-      return response?.data.item ?? null;
+      try {
+        const response = await contentTypeApi.findOne(itemId, { signal });
+        const { item } = response.data;
+        entityTagRef.current = getEntityTag(response);
+        return item ? { status: 'ready', item } : { status: 'missing' };
+      } catch (error) {
+        if (!signal.aborted) {
+          console.error(error);
+        }
+        return { status: 'failed', error };
+      }
     },
-    [itemId, contentTypeApi]
+    [itemId]
   );
+
+  const loadAgain = useCallback(() => {
+    setRecord(undefined);
+    reload();
+  }, [reload, setRecord]);
 
   const navigateToList = useCallback(() => {
     void navigate('./..');
   }, [navigate]);
 
-  const onSave = useCallback(
-    async (item: Parameters<typeof save>[0]) => {
-      const result = await save(item);
-      void navigate(`./../${result.id}`);
-    },
-    [navigate, save]
-  );
+  const save = async (item: EditableItem) => {
+    if (item.id == null) {
+      const created = await saveRecord(item);
+      createdIdRef.current = created.item?.id;
+      return;
+    }
 
-  const onConfirmedDelete = useCallback(
-    async (item: Parameters<typeof save>[0]) => {
-      await contentTypeApi?.remove(item.id!);
-      navigateToList();
-    },
-    [contentTypeApi, navigateToList]
-  );
+    try {
+      const updated = await saveRecord(item, entityTagRef.current);
+      if (updated.item == null) {
+        // It either doesn't exist any more or isn't this person's to change.
+        await readStoredRecord(item.id);
+        throw new RecordRefusedError('not-allowed');
+      }
+      entityTagRef.current = updated.entityTag;
+    } catch (error) {
+      const status = getResponseStatus(error);
+      if (status === 404) {
+        // This record is gone, unless it's something it links to.
+        await readStoredRecord(item.id);
+      }
+      if (status !== 412) {
+        throw error;
+      }
+      const stored = await readStoredRecord(item.id);
+      // An earlier save may have arrived although its reply was lost.
+      const isSaved = fields.every(({ property }) =>
+        isSameValue(get(stored.item, property), get(item, property))
+      );
+      if (!isSaved) {
+        throw createRefusal(stored.entityTag);
+      }
+      entityTagRef.current = stored.entityTag;
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      if (!(await removeRecord(id, entityTagRef.current))) {
+        await readStoredRecord(id);
+        throw new RecordRefusedError('not-allowed');
+      }
+    } catch (error) {
+      if (getResponseStatus(error) !== 412) {
+        throw error;
+      }
+      const stored = await readStoredRecord(id);
+      throw createRefusal(stored.entityTag);
+    }
+  };
+
+  const readStoredRecord = async (id: string) => {
+    const response = await contentTypeApi.findOne(id);
+    const { item } = response.data;
+    if (item == null) {
+      throw new RecordRefusedError('deleted');
+    }
+    return { item, entityTag: getEntityTag(response) };
+  };
+
+  /** A refusal without a newer version means the person lacks permission. */
+  const createRefusal = (storedTag: string | undefined) =>
+    new RecordRefusedError(
+      storedTag === entityTagRef.current ? 'not-allowed' : 'changed'
+    );
+
+  const openCreatedItem = () => {
+    if (createdIdRef.current != null) {
+      onCreated(createdIdRef.current);
+      void navigate(`./../${createdIdRef.current}`, { replace: true });
+    }
+  };
+
+  if (record?.status !== 'ready') {
+    return (
+      <FocusView
+        onGoBack={navigateToList}
+        preTitle="Content Management"
+        title={plural}
+        buttons={[]}
+      >
+        {record == null ? (
+          <FullHeightLoader className="min-h-[100px]" />
+        ) : record.status === 'failed' ? (
+          <div className="rounded bg-gray-50 shadow-lg">
+            <LoadProblem
+              error={record.error}
+              name={`this ${singular.toLowerCase()}`}
+              onTryAgain={loadAgain}
+            />
+          </div>
+        ) : (
+          <div role="alert" className="rounded bg-gray-50 p-3 shadow-lg">
+            This {singular.toLowerCase()} can’t be found. It may have been
+            deleted.
+          </div>
+        )}
+      </FocusView>
+    );
+  }
+
+  const getFrontEndUrl = frontEndUrl?.item;
 
   return (
-    <FormContextProvider>
-      {(formContext) => (
-        <FocusView
-          onGoBack={navigateToList}
-          preTitle="Content Management"
-          title={plural}
-          accessories={accessories?.({
-            item,
-          })}
-          buttons={[
-            item?.id ? (
-              <ConfirmButton
-                className="border-red-700 bg-transparent text-red-700"
-                onConfirmedClick={() => item && onConfirmedDelete(item)}
-              >
-                Delete
-              </ConfirmButton>
-            ) : null,
-            <PendingButton
-              onClick={async () => {
-                if (item) {
-                  const savedItem = await formContext.onBeforeSave(item);
-                  await onSave(savedItem);
-                }
-              }}
-            >
-              Save
-            </PendingButton>,
-
-            contentTypeDescription.frontEndUrl?.item && item ? (
-              <a
-                className={clsx(item.id ? '' : 'opacity-25')}
-                href={item.id && contentTypeDescription.frontEndUrl.item(item)}
-                target="_blank"
-                rel="noopener"
-              >
-                <FontAwesomeIcon icon={faExternalLinkSquare} />
-              </a>
-            ) : null,
-          ]}
-        >
-          {item && (
-            <ItemView
-              key={item.id}
-              itemState={item}
-              onItemChange={setItem}
-              fields={fields}
-            />
-          )}
-        </FocusView>
-      )}
-    </FormContextProvider>
+    <RecordEditor
+      initialItem={record.item}
+      isJustSaved={isJustCreated}
+      fields={fields}
+      recordName={singular}
+      preTitle="Content Management"
+      title={plural}
+      accessories={(item) => accessories?.({ item })}
+      onGoBack={navigateToList}
+      onSave={save}
+      onSaved={openCreatedItem}
+      onShowLatest={loadAgain}
+      latestUrl={latestUrl}
+      onDelete={itemId == null ? undefined : () => remove(itemId)}
+      onDeleted={navigateToList}
+      buttonsAfterSave={(item) => [
+        getFrontEndUrl ? (
+          <a
+            className={clsx(item.id ? '' : 'opacity-25')}
+            href={item.id && getFrontEndUrl(item)}
+            target="_blank"
+            rel="noopener"
+            aria-label={`View this ${singular.toLowerCase()} on the website`}
+          >
+            <FontAwesomeIcon icon={faExternalLinkSquare} />
+          </a>
+        ) : null,
+      ]}
+    />
   );
 }

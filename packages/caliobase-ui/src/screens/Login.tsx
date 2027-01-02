@@ -1,6 +1,8 @@
+import clsx from 'clsx';
 import { useCallback, useMemo, useState } from 'react';
 import {
   SetURLSearchParams,
+  useLocation,
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
@@ -13,14 +15,25 @@ import { useApiContext } from '../context/ApiContext';
 import { useToastContext } from '../context/ToastContext';
 import { useUserContext } from '../context/UserContext';
 import { CaliobaseOrganization, createInstanceFromFields } from '../lib';
+import { describeAccountProblem, NotMemberError } from '../lib/accountProblem';
 import { CancelationError } from '../lib/CancelationError';
 import { bearerToken } from '../lib/bearerToken';
-import { socialSignInPopup } from '../lib/socialSignInPopup';
+import { focusRing } from '../lib/focusRing';
+import { signInWithProvider } from '../lib/signInWithProvider';
+import { touchTarget } from '../lib/touch';
 import { DescribeInvitation } from './AcceptInvitationView';
+import { ResetPasswordScreen } from './ResetPasswordScreen';
 
 export function LoginScreen() {
+  const { pathname } = useLocation();
+
+  // The person who follows the link in that email isn't signed in.
+  if (pathname === '/forgotPassword') {
+    return <ResetPasswordScreen />;
+  }
+
   return (
-    <div className="flex h-screen flex-col place-content-center place-items-center gap-3 bg-gray-200">
+    <div className="flex min-h-screen flex-col place-content-center place-items-center gap-3 bg-gray-200 p-3">
       <Login />
     </div>
   );
@@ -46,29 +59,18 @@ export function useLogin() {
   );
 
   const onError = useCallback(
-    (err: any) => {
-      if (err == null) {
-        err = { message: 'Unknown error' };
-      } else if (typeof err === 'string') {
-        err = { message: err };
-      } else if (typeof err?.error?.message === 'string') {
-        err = err.error;
-      }
-
+    (err: unknown) => {
       toast.show({
-        message: err.message,
+        message: describeAccountProblem(
+          err,
+          caliobaseUiConfiguration.getBuiltInFields('userProfile')
+        ),
         ...(err instanceof CancelationError
-          ? {
-              level: 'info',
-              title: 'Canceled',
-            }
-          : {
-              level: 'error',
-              title: 'Error',
-            }),
+          ? { level: 'info', title: 'Canceled' }
+          : { level: 'error', title: 'That didn’t work' }),
       });
     },
-    [toast]
+    [caliobaseUiConfiguration, toast]
   );
 
   const [invitation] = useAsyncEffectState(
@@ -101,11 +103,13 @@ export function useLogin() {
       let organizationId = organizationOrInvitation?.id;
 
       if (organizationId == null) {
-        organizationId = (
-          await api.auth.listUserMemberships({
-            headers: { ...bearerToken(userAccessToken) },
-          })
-        ).data[0].organizationId;
+        const { data: memberships } = await api.auth.listUserMemberships({
+          headers: { ...bearerToken(userAccessToken) },
+        });
+        if (memberships.length === 0) {
+          throw new NotMemberError();
+        }
+        organizationId = memberships[0].organizationId;
       }
 
       const {
@@ -126,33 +130,14 @@ export function useLogin() {
   const handleSignInSSO = useCallback(
     async (provider: string) => {
       try {
-        const {
-          data: { authUrl, nonce },
-        } = await api.auth.socialAuthUrl({
-          provider,
-        });
-
-        const providerResponse = await socialSignInPopup(authUrl);
-
-        const { id_token: providerIdToken, access_token: providerAccessToken } =
-          providerResponse;
-
-        const {
-          data: { accessToken },
-        } = await api.auth.socialValidate({
-          provider,
-          idToken: providerIdToken,
-          accessToken: providerAccessToken,
-          nonce,
-        });
-
+        const accessToken = await signInWithProvider(api, provider);
         await startSessionWithUserAccessToken(accessToken, null);
       } catch (err) {
         onError(err);
         throw err;
       }
     },
-    [api.auth, onError, startSessionWithUserAccessToken]
+    [api, onError, startSessionWithUserAccessToken]
   );
 
   const modeLabel = mode === 'create' ? 'Create account' : 'Log in';
@@ -232,9 +217,14 @@ export function useLogin() {
 
   const onForgotPassword = useCallback(
     async (props: { email: string }) => {
-      await api.auth.emailResetToken(props);
+      try {
+        await api.auth.emailResetToken(props);
+      } catch (err) {
+        onError(err);
+        throw err;
+      }
     },
-    [api]
+    [api, onError]
   );
 
   return {
@@ -272,7 +262,7 @@ export function Login() {
   } = login;
 
   return (
-    <div className="m-auto grid w-[300px] gap-2">
+    <div className="m-auto grid w-[300px] max-w-full grid-cols-1 gap-2">
       <Branding className="mb-4" />
       {invitation && (
         <div className="flex items-center gap-2 rounded bg-white p-2">
@@ -281,7 +271,11 @@ export function Login() {
           </div>
           <div>
             <button
-              className="rounded bg-gray-200 px-2 py-1 text-xs font-bold text-gray-600"
+              className={clsx(
+                'rounded bg-gray-200 px-2 py-1 text-xs font-bold text-gray-700',
+                touchTarget,
+                focusRing
+              )}
               onClick={() => setSearchParams({})}
             >
               Decline
@@ -293,7 +287,7 @@ export function Login() {
         onSubmit={(e) => {
           e.preventDefault();
         }}
-        className="grid gap-3 rounded bg-white p-2"
+        className="grid grid-cols-1 gap-3 rounded bg-white p-2"
       >
         {showPasswordAuth && <PasswordLoginFormFragment {...login} />}
 
@@ -311,7 +305,11 @@ export function Login() {
       </form>
       {!showPasswordAuth && (
         <button
-          className="text-sm text-gray-500"
+          className={clsx(
+            'rounded text-sm text-gray-700',
+            touchTarget,
+            focusRing
+          )}
           onClick={() => setShowPasswordAuth(true)}
         >
           {modeLabel} with password
@@ -320,6 +318,8 @@ export function Login() {
     </div>
   );
 }
+
+const linkButtonClassName = clsx('rounded px-2 py-1', touchTarget, focusRing);
 
 function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
   const {
@@ -349,6 +349,27 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
       ? createInstanceFromFields(organizationProfileFields)
       : null
   );
+
+  const [resetMessage, setResetMessage] = useState<{
+    isSent: boolean;
+    text: string;
+  }>();
+
+  const requestNewPassword = async () => {
+    setResetMessage(undefined);
+    if (email.trim() === '') {
+      setResetMessage({
+        isSent: false,
+        text: 'Type your email address first.',
+      });
+      throw new Error('no email address');
+    }
+    await onForgotPassword({ email });
+    setResetMessage({
+      isSent: true,
+      text: 'Check your email for a link to choose a new password.',
+    });
+  };
 
   return (
     <>
@@ -381,6 +402,7 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
       <TextInput
         label="Password"
         type="password"
+        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
@@ -393,15 +415,26 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
           >
             Log In
           </PendingButton>
-          <button
-            className="rounded px-2 py-1 text-indigo-600"
-            onClick={() => onForgotPassword({ email })}
+          <PendingButton
+            className={clsx(linkButtonClassName, 'text-indigo-600')}
+            onClick={requestNewPassword}
           >
             Forgot Password
-          </button>
+          </PendingButton>
+          {resetMessage && (
+            <p
+              role={resetMessage.isSent ? 'status' : 'alert'}
+              className={clsx(
+                'text-center text-sm font-bold',
+                resetMessage.isSent ? 'text-green-800' : 'text-red-700'
+              )}
+            >
+              {resetMessage.text}
+            </p>
+          )}
           {(allowCreateOwnOrganizations || claimInvitation) && (
             <button
-              className="rounded px-2 py-1 text-gray-600"
+              className={clsx(linkButtonClassName, 'text-gray-600')}
               onClick={() => setMode('create')}
             >
               Create new account
@@ -426,10 +459,10 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
             Create Account
           </PendingButton>
           <button
-            className="rounded px-2 py-1 text-gray-600"
+            className={clsx(linkButtonClassName, 'text-gray-600')}
             onClick={() => setMode('login')}
           >
-            Log with an account
+            Log in with an account
           </button>
         </>
       )}

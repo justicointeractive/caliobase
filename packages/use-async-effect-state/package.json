@@ -1,6 +1,6 @@
 {
   "name": "use-async-effect-state",
-  "version": "0.2.51",
+  "version": "0.2.52",
   "dependencies": {
     "rxjs": "^7.0.0"
   },

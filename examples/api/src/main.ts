@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import * as morgan from 'morgan';
 import { AppModule } from './app/app.module';
+import { dataDirectory } from './dataDirectory';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -14,7 +15,7 @@ async function bootstrap() {
 
   await CaliobaseModule.bootstrap(app, {
     migration: {
-      migrationsDir: './tmp/test-migrations',
+      migrationsDir: `${dataDirectory}/test-migrations`,
       generateMigrations: true,
       lock: {
         acquire: async () => {

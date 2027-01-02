@@ -1,7 +1,9 @@
+import { nonNull } from 'circumspect';
 import { pick } from 'lodash';
 import { useCallback } from 'react';
 import { useApiContext, useUserContext } from '../context';
 import { createInstanceFromFields } from '../lib';
+import { getEntityTag } from '../lib/errorResponse';
 import { ICaliobaseEntityApi } from '../lib/types';
 
 export function useContentType(contentTypeName: string) {
@@ -24,19 +26,46 @@ export function useContentType(contentTypeName: string) {
     return createInstanceFromFields(fields);
   }, [fields]);
 
-  const save = useCallback(
-    async <T extends { id?: string }>({ id, ...item }: T) => {
+  /** Saves a record, and returns it with the tag of its new version. */
+  const saveRecord = useCallback(
+    async <T extends { id?: string }>({ id, ...item }: T, ifMatch?: string) => {
       const itemFields = pick(
         item,
         fields.map((f) => f.property)
       );
       if (id != null) {
-        return (await contentTypeApi?.update(id, itemFields))?.data.items?.[0];
-      } else {
-        return (await contentTypeApi?.create(itemFields))?.data.item;
+        const response = await contentTypeApi.update(
+          id,
+          itemFields,
+          getIfMatchOptions(ifMatch)
+        );
+        return {
+          item: response.data.items.find(nonNull),
+          entityTag: getEntityTag(response),
+        };
       }
+      const response = await contentTypeApi.create(itemFields);
+      return { item: response.data.item, entityTag: getEntityTag(response) };
     },
     [contentTypeApi, fields]
+  );
+
+  /** Returns false when the API found nothing that this person can delete. */
+  const removeRecord = useCallback(
+    async (id: string, ifMatch?: string) => {
+      const response = await contentTypeApi.remove(
+        id,
+        getIfMatchOptions(ifMatch)
+      );
+      // A site's own controller may answer without the deleted records.
+      return response.data?.items?.length !== 0;
+    },
+    [contentTypeApi]
+  );
+
+  const save = useCallback(
+    async <T extends { id?: string }>(item: T) => (await saveRecord(item)).item,
+    [saveRecord]
   );
 
   return {
@@ -44,5 +73,11 @@ export function useContentType(contentTypeName: string) {
     ...contentTypeDescriptor,
     createInstance,
     save,
+    saveRecord,
+    removeRecord,
   };
+}
+
+function getIfMatchOptions(ifMatch: string | undefined) {
+  return ifMatch == null ? undefined : { headers: { 'If-Match': ifMatch } };
 }

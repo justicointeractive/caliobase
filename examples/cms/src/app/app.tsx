@@ -1,20 +1,33 @@
 import {
+  BooleanTableCell,
+  BooleanValueEditor,
   CaliobaseUI,
   CaliobaseUiConfigurationBuilder,
   ContentFieldInput,
   EditorJsValueEditor,
+  FileTableCell,
+  FileValueEditor,
   ImageTableCell,
   ImageValueEditor,
   loadImage,
+  RelationalDetailEditor,
+  StringTableCell,
   TextValueEditor,
+  TimeTableCell,
+  TimeValueEditor,
   TitleTextValueEditor,
 } from '@caliobase/caliobase-ui';
 import { Api, Image } from '@caliobase/examples-client';
 import type { OutputData } from '@editorjs/editorjs';
 import { faObjectGroup } from '@fortawesome/free-regular-svg-icons';
-import { faTents } from '@fortawesome/free-solid-svg-icons';
+import {
+  faChartColumn,
+  faTag,
+  faTents,
+} from '@fortawesome/free-solid-svg-icons';
 import { ComponentProps } from 'react';
 import { RouteObject } from 'react-router-dom';
+import { Attendance, DateRange } from './attendance';
 import { TestDialog } from './test-dialog';
 
 const idField: ContentFieldInput<'id', string, unknown> = {
@@ -80,6 +93,11 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
     menuItemIcon: faTents,
     to: 'test-dialog',
   })
+  .addMenuItem({
+    label: 'Attendance',
+    menuItemIcon: faChartColumn,
+    to: 'attendance',
+  })
   .addProfileType('organizationProfile', {
     fields: [
       {
@@ -115,6 +133,29 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
       idField,
       nameField,
       {
+        label: 'Show on the website',
+        property: 'isPublished',
+        defaultValue: () => false,
+        editor: BooleanValueEditor,
+        editorOptions: { description: 'Visitors can see this page.' },
+        tableCell: { component: BooleanTableCell, width: '8rem' },
+      },
+      {
+        label: 'Start time',
+        property: 'startTime',
+        defaultValue: () => null,
+        editor: TimeValueEditor,
+        tableCell: { component: TimeTableCell, width: '7rem' },
+      },
+      {
+        label: 'Handout',
+        property: 'handout',
+        defaultValue: () => null,
+        editor: FileValueEditor,
+        editorOptions: { accept: '.pdf', fileTypeName: 'PDF' },
+        tableCell: { component: FileTableCell },
+      },
+      {
         label: 'Image',
         property: 'image',
         defaultValue: () => null,
@@ -131,13 +172,51 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
         tableCell: null,
         editorOptions: { placeholder: 'Add Content' },
       },
+      {
+        label: 'Topic',
+        property: 'topic',
+        defaultValue: () => null,
+        editor: RelationalDetailEditor,
+        editorOptions: { relationship: 'topic', titleField: 'name' },
+        tableCell: {
+          component: StringTableCell,
+          width: '8rem',
+          options: { property: 'name' },
+        },
+      },
     ],
     menuItemIcon: faObjectGroup,
+  })
+  .addEntity('topic', {
+    label: { singular: 'Topic', plural: 'Topics' },
+    fields: [
+      {
+        label: 'Name',
+        property: 'name',
+        defaultValue: () => '',
+        editor: TitleTextValueEditor,
+      },
+      {
+        label: 'Web address',
+        property: 'webAddress',
+        defaultValue: () => null,
+        editor: TextValueEditor,
+      },
+    ],
+    menuItemIcon: faTag,
+    accessories: (props) =>
+      'items' in props && props.items.length > 0 ? <DateRange /> : <></>,
   })
   .build();
 
 const routes: RouteObject[] = [
-  { path: '/', children: [{ path: 'test-dialog', element: <TestDialog /> }] },
+  {
+    path: '/',
+    children: [
+      { path: 'test-dialog', element: <TestDialog /> },
+      { path: 'attendance', element: <Attendance /> },
+    ],
+  },
 ];
 
 export function App() {

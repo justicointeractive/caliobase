@@ -2,10 +2,13 @@ import { Type } from '@nestjs/common';
 import { DataSource, DeepPartial, FindOptionsWhere } from 'typeorm';
 import { CaliobaseRequestUser } from '../auth';
 import { CaliobaseFindOptions } from './createFindManyQueryParamClass';
+import { IfMatch } from './entityVersion';
 
 export interface ICaliobaseServiceOptions {
   organization: { id: string } | null;
   user: CaliobaseRequestUser;
+  /** Refuse a save or delete unless the stored record is at one of these versions. */
+  ifMatch?: IfMatch;
 }
 
 export interface ICaliobaseService<TEntity, TCreate, TUpdate> {
