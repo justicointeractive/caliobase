@@ -109,6 +109,28 @@ describe.each(databases)(
       }
 
       @CaliobaseEntity({
+        controller: { name: 'versioned_choice' },
+        accessPolicy: [
+          {
+            effect: 'allow',
+            action: '*',
+            items: ({ user }) => ({ userId: user.user?.id }),
+          },
+        ],
+      })
+      class VersionedChoice {
+        @PrimaryColumn()
+        userId!: string;
+
+        @VersionColumn()
+        version!: number;
+
+        @Column()
+        @IsString()
+        value!: string;
+      }
+
+      @CaliobaseEntity({
         controller: { name: 'unversioned_page' },
         accessPolicy,
       })
@@ -130,6 +152,7 @@ describe.each(databases)(
             createEntityModule(VersionTopic),
             createEntityModule(VersionedPage),
             createEntityModule(VersionedSetting),
+            createEntityModule(VersionedChoice),
             createEntityModule(UnversionedPage),
           ],
         }),
@@ -137,6 +160,7 @@ describe.each(databases)(
     });
 
     let authorization: string;
+    let userId: string;
 
     beforeAll(async () => {
       // Keep one server open, so that requests can arrive together.
@@ -147,6 +171,11 @@ describe.each(databases)(
         organizationId: organization.id,
       });
       authorization = `Bearer ${token}`;
+      userId = owner.user.id;
+    });
+
+    afterAll(() => {
+      app.getHttpServer().close();
     });
 
     async function create(path: string, body: object) {
@@ -415,6 +444,27 @@ describe.each(databases)(
       await put('green', created.headers['etag']).expect(200);
       await put('red', created.headers['etag']).expect(412);
       expect((await read(url)).body.item.value).toBe('green');
+    });
+
+    it('keeps the version when a save is refused for another reason', async () => {
+      const { url, tag } = await create('/versioned_page', { title: 'First' });
+
+      const body = { title: 'Second', mainTopic: { id: 999_999_999 } };
+      await save(url, body, tag).expect(404);
+      await save(url, { title: 7 }, tag).expect(400);
+
+      await save(url, { title: 'Third' }, tag).expect(200);
+    });
+
+    it("notices when people post their own record's address again", async () => {
+      const url = `/versioned_choice/${userId}`;
+      const post = (value: string) =>
+        request.post(url).set({ authorization }).send({ value }).expect(201);
+      const first = await post('tea');
+      const second = await post('coffee');
+
+      await save(url, { value: 'water' }, first.headers['etag']).expect(412);
+      await save(url, { value: 'water' }, second.headers['etag']).expect(200);
     });
 
     it('leaves entities without a version column as they were', async () => {

@@ -24,7 +24,10 @@ export type PolicyStatement<T> = {
 
 export type EffectivePolicy<TEntity> = {
   effect: 'allow' | 'deny';
+  /** A record has to match one of these, or be shared by acl. */
   itemFilters: FindOptionsWhere<TEntity>[];
+  /** Whether this person can use the records shared with the organization. */
+  acl?: boolean;
 };
 
 export const AccessPolicies = Object.assign(

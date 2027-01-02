@@ -1,9 +1,11 @@
 import {
   Delete,
+  NotFoundException,
   Param,
   Post,
   Request,
   Type,
+  UnauthorizedException,
   ValidationPipe,
 } from '@nestjs/common';
 import {
@@ -17,26 +19,31 @@ import { camelCase, sentenceCase } from 'change-case';
 import { ValidatorOptions } from 'class-validator';
 import { fromPairs } from 'lodash';
 import { singular } from 'pluralize';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, ObjectLiteral } from 'typeorm';
 import { ColumnMetadataArgs } from 'typeorm/metadata-args/ColumnMetadataArgs';
+import { RelationMetadata } from 'typeorm/metadata/RelationMetadata';
 import { RelationMetadataArgs } from 'typeorm/metadata-args/RelationMetadataArgs';
 import { ValidatedType } from '.';
 import { cloneMetadata } from '../internal-utils/cloneMetadata';
-import { assertEqual } from '../lib/assert';
+import { assert, assertEqual } from '../lib/assert';
 import {
   getPrimaryColumns,
   getTable,
   toColumnRoutePath,
 } from '../lib/columnUtils';
 import { IManyToManyRelationController } from './IManyToManyRelationController';
-import { RelationPermissionChecker } from './RelationPermissionChecker';
 import { RequestUser } from './RequestUser';
+import { isAlreadyLinked, isInOrganization } from './linkedRecords';
 import { ApiParams } from './createEntityController';
+import { FollowsAccessRule } from './decorators/FollowsAccessRule.decorator';
 import {
   RenameClass,
   getNamedEntityClassName,
 } from './decorators/RenameClass.decorator';
+import { entityServiceQueryBuilder } from './entityServiceQueryBuilder';
 import { findRelationMetadataArgs } from './findRelationMetadataArgs';
+import { getPolicyFromStatements } from './getPolicyFromStatements';
+import { Roles } from './roles';
 
 export function createManyToManyController<T>(
   ReferenceEntity: Type<T>,
@@ -99,26 +106,14 @@ export function createManyToManyController<T>(
 
   const relationEntityName = `${ReferenceEntity.name}${OtherEntity.name}`;
 
-  @RenameClass(relationEntityName)
-  class CreateEntityRelationParams extends ValidatedType(
-    OtherEntity as Type<Record<string, unknown>>,
-    {
-      include: [
-        ...referenceEntityPrimaryColumns.map((c) => c.joinTableColumn),
-        ...otherEntityPrimaryColumns.map((c) => c.joinTableColumn),
-      ],
-    }
-  ) {}
+  /** The keys in the address, by the names of the join table's columns. */
+  type RelationParams = Record<string, string>;
 
   @RenameClass(relationEntityName)
   @ApiBearerAuth()
   class EntityRelationController
     implements IManyToManyRelationController<unknown>
   {
-    relationPermissionChecker = new RelationPermissionChecker(
-      this.dataSource,
-      OtherEntity
-    );
     joinTableName: string;
 
     constructor(
@@ -133,6 +128,83 @@ export function createManyToManyController<T>(
       );
     }
 
+    /**
+     * Linking and unlinking both change the reference record, so its own rule
+     * has to allow that, and both records have to be this organization's.
+     */
+    private async checkPermissions(
+      params: Record<string, unknown>,
+      user: RequestUser['user'],
+      { linking }: { linking: boolean }
+    ) {
+      assert(user, UnauthorizedException);
+      const { organization } = user;
+      const { manager } = this.dataSource;
+
+      const reference = await entityServiceQueryBuilder(
+        ReferenceEntity as Type<ObjectLiteral>,
+        manager,
+        {
+          where: fromPairs(
+            referenceEntityPrimaryColumns.map((col) => [
+              col.referenceTableColumn,
+              params[col.joinTableColumn],
+            ])
+          ),
+          loadEagerRelations: false,
+        },
+        {
+          organization,
+          user,
+          policy: getPolicyFromStatements<ObjectLiteral>({
+            entityType: ReferenceEntity as Type<ObjectLiteral>,
+            action: 'update',
+            organization,
+            user,
+          }),
+          aclAccessLevels: Roles.fromMiniumLevel('writer'),
+        }
+      ).getOne();
+      assert(reference, NotFoundException, 'Not Found');
+
+      if (linking) {
+        const other = await isInOrganization(
+          fromPairs(
+            otherEntityPrimaryColumns.map((col) => [
+              col.otherTableColumn,
+              params[col.joinTableColumn],
+            ])
+          ),
+          this.dataSource.getMetadata(OtherEntity),
+          { manager, organization }
+        );
+        assert(other, NotFoundException, 'Not Found');
+      }
+    }
+
+    private async isLinked(params: RelationParams) {
+      const metadata = this.dataSource.getMetadata(ReferenceEntity);
+      const [reference, other] = [
+        referenceEntityPrimaryColumns.map((col) => [
+          col.referenceTableColumn,
+          params[col.joinTableColumn],
+        ]),
+        otherEntityPrimaryColumns.map((col) => [
+          col.otherTableColumn,
+          params[col.joinTableColumn],
+        ]),
+      ].map((key) => fromPairs(key));
+      return await isAlreadyLinked(
+        other,
+        metadata.findRelationWithPropertyPath(
+          referenceToOtherRelationPropertyName
+        ) as RelationMetadata,
+        { manager: this.dataSource.manager },
+        reference
+      );
+    }
+
+    @FollowsAccessRule(ReferenceEntity, 'update')
     @Post(
       `${referenceSidePathParams}/${referenceToOtherRelationPropertyName}/${otherSidePathParams}`
     )
@@ -144,20 +216,13 @@ export function createManyToManyController<T>(
       operationId: formatOperationId('create'),
     })
     async create(
-      @Param(
-        new ValidationPipe({
-          expectedType: CreateEntityRelationParams,
-          ...options.validatorOptions,
-        })
-      )
-      params: CreateEntityRelationParams,
+      @Param() params: RelationParams,
       @Request() { user }: RequestUser
     ) {
-      await this.relationPermissionChecker.checkPermissions(
-        'write',
-        params,
-        user
-      );
+      await this.checkPermissions(params, user, { linking: true });
+      if (await this.isLinked(params)) {
+        return;
+      }
       await this.dataSource
         .createQueryBuilder(ReferenceEntity, 'ref')
         .relation(referenceToOtherRelationPropertyName)
@@ -179,6 +244,7 @@ export function createManyToManyController<T>(
         );
     }
 
+    @FollowsAccessRule(ReferenceEntity, 'update')
     @Delete(
       `${referenceSidePathParams}/${referenceToOtherRelationPropertyName}/${otherSidePathParams}`
     )
@@ -190,20 +256,10 @@ export function createManyToManyController<T>(
       operationId: formatOperationId('remove'),
     })
     async remove(
-      @Param(
-        new ValidationPipe({
-          expectedType: CreateEntityRelationParams,
-          ...options.validatorOptions,
-        })
-      )
-      params: CreateEntityRelationParams,
+      @Param() params: RelationParams,
       @Request() { user }: RequestUser
     ) {
-      await this.relationPermissionChecker.checkPermissions(
-        'write',
-        { ...params },
-        user
-      );
+      await this.checkPermissions(params, user, { linking: false });
 
       await this.dataSource
         .createQueryBuilder(ReferenceEntity, 'ref')

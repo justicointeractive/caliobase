@@ -5,8 +5,9 @@ import { Branding } from '../components/Branding';
 import { PendingButton } from '../components/PendingButton';
 import { TextInput } from '../components/TextInput';
 import { useApiContext } from '../context/ApiContext';
-import { getResponseStatus, isConnectionFailure } from '../lib/errorResponse';
+import { getResponseStatus } from '../lib/errorResponse';
 import { focusRing } from '../lib/focusRing';
+import { describeActionProblem } from '../lib/loadProblem';
 import { touchTarget } from '../lib/touch';
 
 const linkClassName = clsx(
@@ -99,15 +100,7 @@ function describeProblem(error: unknown) {
   if (error instanceof EmptyPasswordError) {
     return 'Type a new password first.';
   }
-  if (isConnectionFailure(error)) {
-    return 'The connection was lost. Check your internet connection, then try again.';
-  }
-  switch (getResponseStatus(error)) {
-    case 401:
-      return 'This link doesn’t work any more. Ask for a new one with “Forgot Password”.';
-    case 429:
-      return 'Too many tries. Wait a few minutes, then try again.';
-    default:
-      return 'Your password wasn’t changed. Wait a minute, then try again.';
-  }
+  return getResponseStatus(error) === 401
+    ? 'This link doesn’t work any more. Ask for a new one with “Forgot Password”.'
+    : describeActionProblem(error).message;
 }

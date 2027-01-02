@@ -14,11 +14,12 @@ import {
   Member,
   Organization,
   OrganizationService,
+  SocialProvider,
 } from '../auth';
 import { AbstractOrganizationProfile } from '../auth/entities/abstract-organization-profile.entity';
 import { AbstractUserProfile } from '../auth/entities/abstract-user-profile.entity';
 import { CaliobaseModule } from '../caliobase.module';
-import { TOKEN_TOKEN } from '../config';
+import { CaliobaseConfigOptions, TOKEN_TOKEN } from '../config';
 import { Role } from '../entity-module/roles';
 import { S3ObjectStorageProvider } from '../object-storage';
 import { fakeUser } from './fakeUser';
@@ -48,6 +49,8 @@ export async function createTestingModule({
   allowCreateOwnOrganizations = false,
   guestRole,
   authRateLimit,
+  socialProviders,
+  config,
   ...metadata
 }: ModuleMetadata & {
   typeormOptions?: TypeOrmModuleOptions;
@@ -55,6 +58,8 @@ export async function createTestingModule({
   allowCreateOwnOrganizations?: boolean;
   guestRole?: Role;
   authRateLimit?: AuthRateLimitOptions;
+  socialProviders?: SocialProvider[];
+  config?: Partial<CaliobaseConfigOptions>;
 } = {}) {
   const module = await Test.createTestingModule({
     ...metadata,
@@ -89,9 +94,11 @@ export async function createTestingModule({
         allowCreateOwnOrganizations,
         guestRole,
         authRateLimit,
+        socialProviders,
         urls: {
           forgotPassword: `https://example.org/?token=${TOKEN_TOKEN}`,
         },
+        ...config,
         profileEntities: {
           UserProfile: UserFirstLastProfile,
           OrganizationProfile: OrganizationNameProfile,
@@ -218,7 +225,9 @@ export async function createGuestUser(
   const userService = module.get<AuthService>(AuthService);
   const orgService = module.get<OrganizationService>(OrganizationService);
   const guest = await userService.createUserWithPassword(fakeUser());
-  const member = await orgService.joinAsGuest(org, guest);
+  const member = await orgService.administrativelyAddMember(org, guest, [
+    'guest',
+  ]);
   return { user: member.user, member, organization: member.organization };
 }
 

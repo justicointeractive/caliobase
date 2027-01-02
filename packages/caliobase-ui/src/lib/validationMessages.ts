@@ -1,3 +1,4 @@
+import { findRefusedField } from './refusedFields';
 import { ContentField } from './types';
 
 /** Rewrites class-validator's default messages for people who aren't technical. */
@@ -52,7 +53,7 @@ export function explainValidationMessage(
       message.startsWith(`${property} `) || message.startsWith(`${property}.`)
   );
   if (!field) {
-    return { text: message };
+    return explainRefusal(message, fields) ?? { text: message };
   }
 
   const { property, label } = field;
@@ -68,6 +69,16 @@ export function explainValidationMessage(
     }
   }
   return { property, text: `${label} ${rest}` };
+}
+
+/** Caliobase's own refusals, which put the field's name in quotes. */
+function explainRefusal(message: string, fields: readonly ContentField[]) {
+  const text = message.includes('is the key of the record')
+    ? 'This can’t be changed after it’s saved for the first time.'
+    : message.includes('a record that is already saved')
+    ? 'Choose something that’s already saved.'
+    : undefined;
+  return text && { property: findRefusedField(message, fields), text };
 }
 
 function isEmpty(value: unknown) {

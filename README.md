@@ -109,32 +109,10 @@ Use `@caliobase/cli <path-to-content-client> command [args...]` for scriptable
 access to a downstream app's generated content client. The CLI can list generated
 methods, call methods with JSON arguments, log in, and exchange machine tokens.
 
-### Nodemailer
+### Upgrading a site
 
-A site passes its own mail transport to Caliobase, so it installs and updates
-Nodemailer itself. Use 10.1.4 or later. From version 7, Nodemailer sends
-through SES v2: pass `{ SES: { sesClient, SendEmailCommand } }` from
-`@aws-sdk/client-sesv2`, and allow the `ses:SendEmail` action.
-
-### Security overrides for API sites
-
-NestJS 10 pins exact versions of some packages that have published advisories,
-so Caliobase can't update them for a site. npm only applies `overrides` from
-the site's own root `package.json`. Add these, then run `npm install`:
-
-```json
-"overrides": {
-  "@nestjs/platform-express": {
-    "multer": "^2.5.0",
-    "body-parser": "^1.20.9",
-    "express": "^4.22.3"
-  },
-  "@nestjs/swagger": {
-    "js-yaml": "^4.3.3",
-    "lodash": "^4.18.1"
-  }
-}
-```
+See [Upgrading from 0.8](packages/caliobase/README.md#upgrading-from-08) and
+[Upgrading from 0.7](packages/caliobase/README.md#upgrading-from-07).
 
 ## ☁ Nx Cloud
 

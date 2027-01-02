@@ -114,7 +114,7 @@ export function ToastContextProvider({
         show={toasts.length > 0}
         unmount
         className={clsx(
-          className ?? 'fixed right-0 top-0 grid w-[320px] max-w-full p-2'
+          className ?? 'fixed right-0 top-0 z-30 grid w-[320px] max-w-full p-2'
         )}
       >
         <div className="relative" style={{ height: renderedToasts.offsetTop }}>

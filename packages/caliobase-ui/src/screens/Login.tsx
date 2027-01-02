@@ -1,6 +1,11 @@
 import clsx from 'clsx';
 import { useCallback, useMemo, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  SetURLSearchParams,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
 import { Branding } from '../components';
 import { Fieldset } from '../components/Fieldset';
@@ -10,9 +15,9 @@ import { useApiContext } from '../context/ApiContext';
 import { useToastContext } from '../context/ToastContext';
 import { useUserContext } from '../context/UserContext';
 import { CaliobaseOrganization, createInstanceFromFields } from '../lib';
+import { describeAccountProblem, NotMemberError } from '../lib/accountProblem';
 import { CancelationError } from '../lib/CancelationError';
 import { bearerToken } from '../lib/bearerToken';
-import { getResponseStatus, isConnectionFailure } from '../lib/errorResponse';
 import { focusRing } from '../lib/focusRing';
 import { signInWithProvider } from '../lib/signInWithProvider';
 import { touchTarget } from '../lib/touch';
@@ -37,7 +42,9 @@ export function LoginScreen() {
 export function useLogin() {
   const navigate = useNavigate();
   const toast = useToastContext();
-  const [searchParams, setSearchParams] = useSearchParams();
+  // Named so that the published types don't point inside React Router.
+  const [searchParams, setSearchParams]: [URLSearchParams, SetURLSearchParams] =
+    useSearchParams();
   const claimInvitation = searchParams.get('token');
 
   const { api, caliobaseUiConfiguration, root } = useApiContext();
@@ -52,29 +59,18 @@ export function useLogin() {
   );
 
   const onError = useCallback(
-    (err: any) => {
-      if (err == null) {
-        err = { message: 'Unknown error' };
-      } else if (typeof err === 'string') {
-        err = { message: err };
-      } else if (typeof err?.error?.message === 'string') {
-        err = err.error;
-      }
-
+    (err: unknown) => {
       toast.show({
-        message: err.message,
+        message: describeAccountProblem(
+          err,
+          caliobaseUiConfiguration.getBuiltInFields('userProfile')
+        ),
         ...(err instanceof CancelationError
-          ? {
-              level: 'info',
-              title: 'Canceled',
-            }
-          : {
-              level: 'error',
-              title: 'Error',
-            }),
+          ? { level: 'info', title: 'Canceled' }
+          : { level: 'error', title: 'That didn’t work' }),
       });
     },
-    [toast]
+    [caliobaseUiConfiguration, toast]
   );
 
   const [invitation] = useAsyncEffectState(
@@ -107,11 +103,13 @@ export function useLogin() {
       let organizationId = organizationOrInvitation?.id;
 
       if (organizationId == null) {
-        organizationId = (
-          await api.auth.listUserMemberships({
-            headers: { ...bearerToken(userAccessToken) },
-          })
-        ).data[0].organizationId;
+        const { data: memberships } = await api.auth.listUserMemberships({
+          headers: { ...bearerToken(userAccessToken) },
+        });
+        if (memberships.length === 0) {
+          throw new NotMemberError();
+        }
+        organizationId = memberships[0].organizationId;
       }
 
       const {
@@ -219,9 +217,14 @@ export function useLogin() {
 
   const onForgotPassword = useCallback(
     async (props: { email: string }) => {
-      await api.auth.emailResetToken(props);
+      try {
+        await api.auth.emailResetToken(props);
+      } catch (err) {
+        onError(err);
+        throw err;
+      }
     },
-    [api]
+    [api, onError]
   );
 
   return {
@@ -318,20 +321,6 @@ export function Login() {
 
 const linkButtonClassName = clsx('rounded px-2 py-1', touchTarget, focusRing);
 
-class NoEmailError extends Error {}
-
-function describeResetProblem(error: unknown) {
-  if (error instanceof NoEmailError) {
-    return 'Type your email address first.';
-  }
-  if (isConnectionFailure(error)) {
-    return 'The connection was lost. Check your internet connection, then try again.';
-  }
-  return getResponseStatus(error) === 429
-    ? 'Too many tries. Wait a few minutes, then try again.'
-    : 'The email wasn’t sent. Wait a minute, then try again.';
-}
-
 function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
   const {
     mode,
@@ -361,26 +350,25 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
       : null
   );
 
-  const [resetResult, setResetResult] = useState<{
+  const [resetMessage, setResetMessage] = useState<{
     isSent: boolean;
-    message: string;
+    text: string;
   }>();
 
   const requestNewPassword = async () => {
-    setResetResult(undefined);
-    try {
-      if (email.trim() === '') {
-        throw new NoEmailError();
-      }
-      await onForgotPassword({ email });
-      setResetResult({
-        isSent: true,
-        message: 'Check your email for a link to choose a new password.',
+    setResetMessage(undefined);
+    if (email.trim() === '') {
+      setResetMessage({
+        isSent: false,
+        text: 'Type your email address first.',
       });
-    } catch (error) {
-      setResetResult({ isSent: false, message: describeResetProblem(error) });
-      throw error;
+      throw new Error('no email address');
     }
+    await onForgotPassword({ email });
+    setResetMessage({
+      isSent: true,
+      text: 'Check your email for a link to choose a new password.',
+    });
   };
 
   return (
@@ -433,15 +421,15 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
           >
             Forgot Password
           </PendingButton>
-          {resetResult && (
+          {resetMessage && (
             <p
-              role={resetResult.isSent ? 'status' : 'alert'}
+              role={resetMessage.isSent ? 'status' : 'alert'}
               className={clsx(
                 'text-center text-sm font-bold',
-                resetResult.isSent ? 'text-green-800' : 'text-red-700'
+                resetMessage.isSent ? 'text-green-800' : 'text-red-700'
               )}
             >
-              {resetResult.message}
+              {resetMessage.text}
             </p>
           )}
           {(allowCreateOwnOrganizations || claimInvitation) && (

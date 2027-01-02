@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { NavLink, useNavigate, useParams } from 'react-router-dom';
 import { concat, of } from 'rxjs';
 import { useAsyncEffectState } from 'use-async-effect-state';
+import { LoadProblem } from '../components/LoadProblem';
 import { ContentTable } from '../components/data/ContentTable';
 import { Pagination } from '../components/data/Pagination';
 import { useContentType } from '../hooks/useContentType';
@@ -35,10 +36,13 @@ function ContentTypeList({ contentType }: { contentType: string }) {
   const [itemsPerPage, setItemsPerPage] = useState(50);
   const [currentPage, setCurrentPage] = useState(0);
 
-  const [list]: readonly [
-    { items: { id: string }[]; count?: number } | undefined,
+  const [result, , { reload }]: readonly [
+    (
+      | { list?: { items: { id: string }[]; count?: number }; error?: unknown }
+      | undefined
+    ),
     (value: undefined) => void,
-    unknown
+    { reload: () => void }
   ] = useAsyncEffectState(
     undefined,
     (signal) =>
@@ -54,11 +58,15 @@ function ContentTypeList({ contentType }: { contentType: string }) {
               signal,
             }
           )
-          .then((response) => response?.data) ?? [undefined]
+          .then(
+            (response) => ({ list: response?.data }),
+            (error: unknown) => ({ error })
+          ) ?? [undefined]
       ),
     [contentTypeApi, itemsPerPage, currentPage],
     contentType
   );
+  const list = result?.list;
 
   return (
     <FocusView
@@ -76,7 +84,13 @@ function ContentTypeList({ contentType }: { contentType: string }) {
     >
       <div className="rounded bg-gray-50 p-3 shadow-lg">
         <div className="grid gap-3">
-          {list?.items ? (
+          {result?.error ? (
+            <LoadProblem
+              error={result.error}
+              name={`these ${plural.toLowerCase()}`}
+              onTryAgain={reload}
+            />
+          ) : list?.items ? (
             list.items.length ? (
               <>
                 <ContentTable

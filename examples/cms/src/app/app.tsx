@@ -196,6 +196,12 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
         defaultValue: () => '',
         editor: TitleTextValueEditor,
       },
+      {
+        label: 'Web address',
+        property: 'webAddress',
+        defaultValue: () => null,
+        editor: TextValueEditor,
+      },
     ],
     menuItemIcon: faTag,
     accessories: (props) =>

@@ -12,5 +12,6 @@ export * from './formatDateTimeLocal';
 export * from './ICaliobaseApi';
 export * from './loadImage';
 export * from './promisePopup';
+export * from './socialSignInPopup';
 export { touchTarget } from './touch';
 export * from './types';

@@ -232,6 +232,11 @@ export interface ExchangeMachineTokenResponseDto {
   machineAccessToken: MachineTokenSummaryDto;
 }
 
+export interface ExchangeMachineOidcTokenDto {
+  /** OIDC JWT to exchange. If omitted, the Bearer token from the Authorization header is used. */
+  token?: string;
+}
+
 export interface MachineOidcIdentitySummaryDto {
   id: string;
   name: string;
@@ -321,6 +326,7 @@ export interface UpdateImageDto {
 
 export interface Topic {
   name: string;
+  webAddress?: string | null;
 }
 
 export interface Example {
@@ -355,10 +361,12 @@ export interface UpdateExampleDto {
 
 export interface CreateTopicDto {
   name: string;
+  webAddress?: string | null;
 }
 
 export interface UpdateTopicDto {
   name?: string;
+  webAddress?: string | null;
 }
 
 export interface UpdateOrganizationProfileDto {
@@ -1249,11 +1257,16 @@ export class Api<
      * @request POST:/api/machine-auth/oidc/exchange
      * @secure
      */
-    exchangeOidcToken: (params: RequestParams = {}) =>
+    exchangeOidcToken: (
+      data?: ExchangeMachineOidcTokenDto,
+      params: RequestParams = {}
+    ) =>
       this.request<ExchangeMachineOidcTokenResponseDto, any>({
         path: `/api/machine-auth/oidc/exchange`,
         method: 'POST',
+        body: data,
         secure: true,
+        type: ContentType.Json,
         format: 'json',
         ...params,
       }),
@@ -1585,7 +1598,7 @@ export class Api<
         'name.in'?: string[];
         '-name.in'?: string[];
         orderBy?: ('name.asc' | 'name.desc')[];
-        select?: ('id' | 'name')[];
+        select?: ('id' | 'name' | 'webAddress')[];
       },
       params: RequestParams = {}
     ) =>

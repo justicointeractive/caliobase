@@ -7,14 +7,16 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import clsx from 'clsx';
 import { useCallback, useRef, useState } from 'react';
-import { useAsyncEffectState } from 'use-async-effect-state';
+import { LoadProblem } from '../components/LoadProblem';
 import { ModalDialog } from '../components/ModalDialog';
 import { RoleDetailEditor } from '../components/data/RoleDetailEditor';
 import { useUserContext } from '../context/UserContext';
+import { useLoaded } from '../hooks/useLoaded';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { rolesField } from '../lib/commonFields';
 import { focusRing } from '../lib/focusRing';
 import { ICaliobaseApi } from '../lib/ICaliobaseApi';
+import { describeActionProblem } from '../lib/loadProblem';
 import {
   CaliobaseCreateMachineTokenRequest,
   CaliobaseCreateMachineTokenResponse,
@@ -38,7 +40,7 @@ type MachineTokenApi = ICaliobaseApi & {
 
 export function MachineTokenListView() {
   const { user, userOrgApi } = useUserContext<MachineTokenApi>();
-  const [reloadId, setReloadId] = useState(0);
+  const [revokeProblem, setRevokeProblem] = useState<string>();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [createdToken, setCreatedToken] = useState<{
     token: string;
@@ -49,8 +51,11 @@ export function MachineTokenListView() {
   const canManageMachineTokens =
     currentUserRoles == null || currentUserRoles.includes('owner');
 
-  const [tokens] = useAsyncEffectState(
-    undefined,
+  const {
+    value: tokens,
+    error,
+    reload,
+  } = useLoaded(
     async (signal) => {
       if (userOrgApi == null) {
         return undefined;
@@ -58,12 +63,8 @@ export function MachineTokenListView() {
 
       return listMachineTokens(userOrgApi, signal);
     },
-    [reloadId, userOrgApi]
+    [userOrgApi]
   );
-
-  const reload = useCallback(() => {
-    setReloadId((id) => id + 1);
-  }, []);
 
   const handleCreate = useCallback(
     async (body: CaliobaseCreateMachineTokenRequest) => {
@@ -88,7 +89,18 @@ export function MachineTokenListView() {
         return;
       }
 
-      await revokeMachineToken(userOrgApi, token.id);
+      setRevokeProblem(undefined);
+      try {
+        await revokeMachineToken(userOrgApi, token.id);
+      } catch (err) {
+        console.error(err);
+        setRevokeProblem(
+          `“${token.name}” wasn’t revoked. ${
+            describeActionProblem(err).message
+          }`
+        );
+        return;
+      }
       reload();
     },
     [reload, userOrgApi]
@@ -145,7 +157,20 @@ export function MachineTokenListView() {
           created; only the prefix is stored here afterward.
         </p>
         <div className="overflow-hidden rounded bg-gray-50 shadow-lg">
-          <MachineTokenTable tokens={tokens} onRevoke={handleRevoke} />
+          {revokeProblem && (
+            <p role="alert" className="p-4 font-bold text-red-700">
+              {revokeProblem}
+            </p>
+          )}
+          {error != null ? (
+            <LoadProblem
+              error={error}
+              name="machine tokens"
+              onTryAgain={reload}
+            />
+          ) : (
+            <MachineTokenTable tokens={tokens} onRevoke={handleRevoke} />
+          )}
         </div>
       </FocusView>
     </>
@@ -329,7 +354,7 @@ function CreateMachineTokenDialog({
     try {
       await onCreate({ name: trimmedName, roles });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not create token.');
+      setError(describeActionProblem(err).message);
     } finally {
       setIsSaving(false);
     }

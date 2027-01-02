@@ -5,10 +5,10 @@ import { get } from 'lodash';
 import { useCallback, useRef, useState } from 'react';
 import { useHref, useNavigate, useParams } from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
+import { LoadProblem } from '../components/LoadProblem';
 import { useContentType } from '../hooks/useContentType';
 import { assert } from '../lib/assert';
 import { getEntityTag, getResponseStatus } from '../lib/errorResponse';
-import { focusRing } from '../lib/focusRing';
 import { isSameValue } from '../lib/isSameValue';
 import { RecordRefusedError } from '../lib/recordProblem';
 import { FocusView } from '../patterns/FocusView';
@@ -19,7 +19,8 @@ type EditableItem = { id?: string };
 
 type LoadedRecord =
   | { status: 'ready'; item: EditableItem }
-  | { status: 'missing' | 'failed' };
+  | { status: 'missing' }
+  | { status: 'failed'; error: unknown };
 
 export function DetailView() {
   const { contentType, itemId } = useParams();
@@ -86,7 +87,7 @@ function RecordView({
         if (!signal.aborted) {
           console.error(error);
         }
-        return { status: 'failed' };
+        return { status: 'failed', error };
       }
     },
     [itemId]
@@ -117,7 +118,12 @@ function RecordView({
       }
       entityTagRef.current = updated.entityTag;
     } catch (error) {
-      if (getResponseStatus(error) !== 412) {
+      const status = getResponseStatus(error);
+      if (status === 404) {
+        // This record is gone, unless it's something it links to.
+        await readStoredRecord(item.id);
+      }
+      if (status !== 412) {
         throw error;
       }
       const stored = await readStoredRecord(item.id);
@@ -179,28 +185,18 @@ function RecordView({
       >
         {record == null ? (
           <FullHeightLoader className="min-h-[100px]" />
+        ) : record.status === 'failed' ? (
+          <div className="rounded bg-gray-50 shadow-lg">
+            <LoadProblem
+              error={record.error}
+              name={`this ${singular.toLowerCase()}`}
+              onTryAgain={loadAgain}
+            />
+          </div>
         ) : (
-          <div
-            role="alert"
-            className="grid justify-items-start gap-3 rounded bg-gray-50 p-3 shadow-lg"
-          >
-            <p>
-              {record.status === 'missing'
-                ? `This ${singular.toLowerCase()} can’t be found. It may have been deleted.`
-                : `This ${singular.toLowerCase()} couldn’t be opened. Check your internet connection, then try again.`}
-            </p>
-            {record.status === 'failed' && (
-              <button
-                type="button"
-                className={clsx(
-                  'rounded bg-indigo-600 px-4 py-2 text-sm font-bold text-white',
-                  focusRing
-                )}
-                onClick={loadAgain}
-              >
-                Try again
-              </button>
-            )}
+          <div role="alert" className="rounded bg-gray-50 p-3 shadow-lg">
+            This {singular.toLowerCase()} can’t be found. It may have been
+            deleted.
           </div>
         )}
       </FocusView>

@@ -11,6 +11,7 @@ import {
 } from 'passport-jwt';
 import { Repository } from 'typeorm';
 import { pemKeyMaybeFromBase64 } from '../lib/pemKeyMaybeFromBase64';
+import { everyValue } from '../lib/requireText';
 import { Member } from './entities/member.entity';
 import { Organization } from './entities/organization.entity';
 import { User } from './entities/user.entity';
@@ -25,6 +26,9 @@ export class CaliobaseRequestUser {
 
   @ApiProperty({ type: () => Member })
   member!: Member | null;
+
+  /** Set for a machine's pass. */
+  machine?: true;
 }
 
 declare global {
@@ -71,18 +75,26 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate({
     userId,
     organizationId,
+    machine,
   }: CaliobaseJwtPayload): Promise<CaliobaseRequestUser> {
     // member of organization
     if (userId && organizationId) {
       const member = await this.memberRepo.findOneOrFail({
-        where: { userId, organizationId },
+        where: everyValue({ userId, organizationId }),
         relations: ['user', 'organization'],
       });
-      return { user: member.user, organization: member.organization, member };
+      return {
+        user: member.user,
+        organization: member.organization,
+        member,
+        ...(machine && { machine: true }),
+      };
     }
     // authed user but no organization context
     if (userId) {
-      const user = await this.userRepo.findOneOrFail({ where: { id: userId } });
+      const user = await this.userRepo.findOneOrFail({
+        where: everyValue({ id: userId }),
+      });
       return {
         user,
         member: null,
@@ -92,7 +104,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // anonymous access to organization
     if (organizationId) {
       const organization = await this.orgRepo.findOneOrFail({
-        where: { id: organizationId },
+        where: everyValue({ id: organizationId }),
       });
       return {
         user: null,

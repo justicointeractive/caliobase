@@ -1,5 +1,6 @@
 import { Page } from '@playwright/test';
-import { EditScreen, ExampleApi } from './admin';
+import { randomUUID } from 'crypto';
+import { EditScreen, ExampleApi, expect } from './admin';
 import { send } from './api';
 import { createInvitation, createMember } from './members';
 import { expireSession, signIn, token } from './session';
@@ -43,14 +44,15 @@ export const screens: Screen[] = [
       await page.route('**/api/auth/user/login', (route) =>
         route.fulfill({
           status: 401,
-          json: { statusCode: 401, message: 'Unauthorized' },
+          json: { statusCode: 401, message: 'passwords do not match' },
         })
       );
       await page.goto('/');
       await page.getByLabel('Email').fill('jane.doe@example.com');
       await page.getByLabel('Password').fill('not-the-password');
       await page.getByRole('button', { name: 'Log In', exact: true }).click();
-      await page.getByText('Unauthorized').waitFor();
+      await page.getByText('That email or password isn’t right.').waitFor();
+      await page.waitForTimeout(900);
     },
   },
   {
@@ -296,6 +298,190 @@ export const screens: Screen[] = [
     },
   },
   {
+    name: 'sign-in-outsider',
+    signedOut: true,
+    open: async ({ page }) => {
+      const person = {
+        email: `outsider+${randomUUID()}@example.com`,
+        password: 'made-up-password-3',
+      };
+      await send('POST', 'auth/user/create', undefined, {
+        ...person,
+        profile: { firstName: 'Alice', lastName: 'Smith' },
+      });
+      await page.goto('/');
+      await page.getByLabel('Email').fill(person.email);
+      await page.getByLabel('Password').fill(person.password);
+      await page.getByRole('button', { name: 'Log In', exact: true }).click();
+      await page.getByText('isn’t part of this website').waitFor();
+      await page.waitForTimeout(900);
+    },
+  },
+  {
+    name: 'new-password',
+    signedOut: true,
+    open: async ({ page }) => {
+      await page.goto('/forgotPassword?token=used');
+      await page.getByLabel('New password').fill('made-up-password-3');
+      await refuse(page, '**/password/resetWithToken', 401, 'invalid token');
+      await page.getByRole('button', { name: 'Save new password' }).click();
+      await page.getByText('This link doesn’t work any more.').waitFor();
+      await page.waitForTimeout(900);
+    },
+  },
+  {
+    name: 'invitation-refused',
+    open: async ({ page }) => {
+      await page.goto(`/invitation?token=${await createInvitation('writer')}`);
+      await refuse(page, '**/invitation/*/claim', 404, 'Not Found');
+      await page.getByRole('button', { name: 'Accept this' }).click();
+      await page.getByText('has expired or was already used').waitFor();
+      await page.waitForTimeout(900);
+    },
+  },
+  {
+    name: 'list-not-opened',
+    open: async ({ page }) => {
+      await page.route('**/api/topic?*', (route) => route.abort());
+      await page.goto('/content-editor/topic');
+      await page.getByRole('button', { name: 'Try again' }).waitFor();
+    },
+  },
+  {
+    name: 'record-not-opened',
+    open: async ({ page, api }) => {
+      const { id } = await api.create({ name: 'Potluck' });
+      await page.route(`**/api/example/${id}`, (route) => route.abort());
+      await page.goto(`/content-editor/example/${id}`);
+      await page.getByRole('button', { name: 'Try again' }).waitFor();
+    },
+  },
+  {
+    name: 'record-link-deleted',
+    open: async ({ api, editScreen }) => {
+      const { id } = await api.create({ name: 'Plant sale' });
+      await editScreen.open(id);
+      await refuse(
+        editScreen.page,
+        `**/api/example/${id}`,
+        404,
+        "'topic' does not match a record",
+        'PATCH'
+      );
+      await editScreen.name.fill('Spring plant sale');
+      await editScreen.saveButton.click();
+      await editScreen.problem.waitFor();
+      await editScreen.page.waitForTimeout(900);
+    },
+  },
+  {
+    name: 'record-already-used',
+    open: async ({ page, editScreen }) => {
+      const webAddress = `choir-${randomUUID()}`;
+      await send('POST', 'topic', token(), { name: 'Choir', webAddress });
+      const { item } = await send<{ item: { id: string } }>(
+        'POST',
+        'topic',
+        token(),
+        { name: 'Youth choir' }
+      );
+      await editScreen.openTopic(item.id);
+      await page.getByLabel('Web address').fill(webAddress);
+      await editScreen.saveButton.click();
+      await expect(editScreen.problem).toContainText('already used');
+      await page.waitForTimeout(900);
+    },
+  },
+  {
+    name: 'record-not-allowed',
+    signedOut: true,
+    open: async ({ page, api, editScreen }) => {
+      const { id } = await api.create({ name: 'Plant sale' });
+      await signIn(page, (await createMember('guest')).token);
+      await editScreen.open(id);
+      await editScreen.name.fill('Spring plant sale');
+      await editScreen.saveButton.click();
+      await expect(editScreen.problem).toContainText('isn’t allowed');
+      await page.waitForTimeout(900);
+    },
+  },
+  {
+    name: 'users-not-allowed',
+    signedOut: true,
+    open: async ({ page }) => {
+      await signIn(page, (await createMember('guest')).token);
+      await page.goto('/users');
+      await page.getByText('isn’t allowed to see').waitFor();
+    },
+  },
+  {
+    name: 'users-not-opened',
+    open: async ({ page }) => {
+      await page.route('**/api/organization/member', (route) => route.abort());
+      await page.goto('/users');
+      await page.getByRole('button', { name: 'Try again' }).waitFor();
+    },
+  },
+  {
+    name: 'user-not-opened',
+    open: async ({ page }) => {
+      const { organizationId, userId } = await createMember('writer');
+      await page.route('**/api/organization/member/*', (route) =>
+        route.abort()
+      );
+      await page.goto(`/users/${organizationId}:${userId}`);
+      await page.getByRole('button', { name: 'Try again' }).waitFor();
+    },
+  },
+  {
+    name: 'user-invite-refused',
+    open: async ({ page }) => {
+      await refuse(page, '**/organization/invitation', 400, 'roles', 'POST');
+      await page.goto('/users');
+      await page.getByRole('button', { name: 'Create Invitation' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog
+        .getByRole('button', { name: 'Create Invitation Link' })
+        .click();
+      await dialog.getByText('Choose at least one role').waitFor();
+      await page.waitForTimeout(900);
+    },
+  },
+  {
+    name: 'machine-tokens-not-allowed',
+    signedOut: true,
+    open: async ({ page }) => {
+      await signIn(page, (await createMember('guest')).token);
+      await page.goto('/machine-tokens');
+      await page.getByText('isn’t allowed to see').waitFor();
+    },
+  },
+  {
+    name: 'machine-token-not-created',
+    open: async ({ page }) => {
+      await page.goto('/machine-tokens');
+      await refuse(page, '**/machine-auth/tokens', 500, 'Error', 'POST');
+      await page.getByRole('button', { name: 'Create Machine Token' }).click();
+      await page.getByLabel('Token name').fill('Website reader');
+      await page.getByRole('button', { name: 'Create Token' }).click();
+      await page.getByText('Something went wrong').waitFor();
+    },
+  },
+  {
+    name: 'machine-token-not-revoked',
+    open: async ({ page }) => {
+      await send('POST', 'machine-auth/tokens', token(), {
+        name: 'Newsletter and calendar sync',
+        roles: ['guest'],
+      });
+      await page.goto('/machine-tokens');
+      await page.route('**/machine-auth/tokens/*', (route) => route.abort());
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.getByRole('button', { name: 'Revoke' }).first().click();
+      await page.getByText('wasn’t revoked').waitFor();
+    },
+  },
+  {
     name: 'site-screen',
     hasWideContent: true,
     open: async ({ page }) => {
@@ -304,6 +490,21 @@ export const screens: Screen[] = [
     },
   },
 ];
+
+/** Answers the way the API does when it refuses something. */
+async function refuse(
+  page: Page,
+  url: string,
+  status: number,
+  message: string,
+  method?: string
+) {
+  await page.route(url, (route) =>
+    method && route.request().method() !== method
+      ? route.fallback()
+      : route.fulfill({ status, json: { statusCode: status, message } })
+  );
+}
 
 async function openFilledRecord({ page, api, editScreen }: Setup) {
   const { id } = await api.create({

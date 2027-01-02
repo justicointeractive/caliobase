@@ -2,6 +2,12 @@
 
 This library was generated with [Nx](https://nx.dev).
 
+## Upgrading
+
+Version 0.5 needs `react-router-dom` `^7.18.3` from the site. See
+[Upgrading from 0.8](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase/README.md#upgrading-from-08)
+in the API's guide.
+
 ## Mounting the UI below a subdirectory
 
 `CaliobaseUI` is root-hosted by default. If the CMS is served below a path such as `/cms`, pass `uiBasePath` when building the configuration so React Router generates and matches links under that mount point:
@@ -24,11 +30,14 @@ The edit screens need no configuration for any of this.
 - **A failed save** says what went wrong in plain words and keeps what was typed.
   Messages from `class-validator` appear beside their field. A lost connection,
   an expired sign-in, missing permission and a server error each get their own
-  message. A person whose sign-in expired can sign in again without leaving the
-  page.
+  message. So do a linked record that was deleted in the meantime and a value that
+  has to be unique and is already used. A person whose sign-in expired can sign in
+  again without leaving the page.
 - **A failed delete** says why and stays on the page. Besides the reasons above,
   it tells when other records still use the record, when someone changed it
   after it was opened, and when it was already deleted.
+- **A list or record that can't be opened** says why, instead of loading forever.
+  Signing in and accepting an invitation explain a refusal as well.
 - **Leaving with unsaved changes** asks first. That covers links, the back
   button, closing the tab and signing out.
 - **Two people editing:** the second person's save is refused with a message, and

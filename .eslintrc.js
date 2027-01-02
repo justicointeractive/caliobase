@@ -45,9 +45,13 @@ module.exports = {
       files: '*.json',
       parser: 'jsonc-eslint-parser',
       rules: {
+        // This reads source files, so it can't see peer dependencies or types.
+        // `npm run test:dependencies` checks the built packages instead.
         '@nx/dependency-checks': [
           'error',
           {
+            checkMissingDependencies: false,
+            checkObsoleteDependencies: false,
             ignoredDependencies: [
               ...Object.keys(require('./package.json').devDependencies),
             ],

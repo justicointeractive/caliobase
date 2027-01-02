@@ -4,14 +4,18 @@ import { invariant } from 'circumspect';
 import clsx from 'clsx';
 import { useCallback, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useAsyncEffectState } from 'use-async-effect-state';
+import { LoadProblem } from '../components/LoadProblem';
 import { ModalDialog } from '../components/ModalDialog';
+import { PendingButton } from '../components/PendingButton';
 import { ContentTable } from '../components/data/ContentTable';
 import { RoleDetailEditor } from '../components/data/RoleDetailEditor';
 import { useApiContext } from '../context';
 import { useUserContext } from '../context/UserContext';
+import { useLoaded } from '../hooks/useLoaded';
 import { rolesField } from '../lib/commonFields';
 import { focusRing } from '../lib/focusRing';
+import { getResponseStatus } from '../lib/errorResponse';
+import { describeActionProblem } from '../lib/loadProblem';
 import { touchTarget } from '../lib/touch';
 import { CaliobaseMemberInvitationToken } from '../lib/types';
 import { FocusView } from '../patterns/FocusView';
@@ -25,8 +29,11 @@ export function OrganizationMemberListView() {
       'organization-member'
     );
 
-  const [items] = useAsyncEffectState(
-    undefined,
+  const {
+    value: items,
+    error,
+    loadAgain,
+  } = useLoaded(
     async (signal) => {
       return (
         await userOrgApi?.organization.listMembers({
@@ -66,6 +73,13 @@ export function OrganizationMemberListView() {
         ]}
       >
         <div className="rounded bg-gray-50 p-3 shadow-lg">
+          {error != null && (
+            <LoadProblem
+              error={error}
+              name="this website’s users"
+              onTryAgain={loadAgain}
+            />
+          )}
           {items && (
             <ContentTable
               items={items}
@@ -92,8 +106,11 @@ export function OrganizationMemberDetailView() {
 
   const [orgId, userId] = orgUserId.split(':');
 
-  const [item] = useAsyncEffectState(
-    undefined,
+  const {
+    value: item,
+    error,
+    loadAgain,
+  } = useLoaded(
     async (signal) => {
       if (userOrgApi == null) {
         return undefined;
@@ -121,7 +138,17 @@ export function OrganizationMemberDetailView() {
         preTitle="User Management"
         title="Users"
         buttons={[]}
-      />
+      >
+        {error != null && (
+          <div className="rounded bg-gray-50 shadow-lg">
+            <LoadProblem
+              error={error}
+              name="this user"
+              onTryAgain={loadAgain}
+            />
+          </div>
+        )}
+      </FocusView>
     );
   }
 
@@ -149,6 +176,7 @@ function InviteUserView(props: { onClose: () => void }) {
   const { userOrgApi } = useUserContext();
 
   const [roles, setRoles] = useState<string[]>([]);
+  const [problem, setProblem] = useState<string>();
 
   const [invitations, setInvitations] = useState<
     CaliobaseMemberInvitationToken[]
@@ -156,12 +184,21 @@ function InviteUserView(props: { onClose: () => void }) {
 
   const handleCreateInvitation = useCallback(async () => {
     invariant(userOrgApi);
-    const { data: invitation } = await userOrgApi.organization.createInvitation(
-      {
-        roles,
-      }
-    );
-    setInvitations((invitations) => [...invitations, invitation]);
+    setProblem(undefined);
+    try {
+      const { data: invitation } =
+        await userOrgApi.organization.createInvitation({
+          roles,
+        });
+      setInvitations((invitations) => [...invitations, invitation]);
+    } catch (err) {
+      setProblem(
+        getResponseStatus(err) === 400
+          ? 'Choose at least one role, then try again.'
+          : describeActionProblem(err).message
+      );
+      throw err;
+    }
   }, [roles, userOrgApi]);
 
   return (
@@ -175,7 +212,7 @@ function InviteUserView(props: { onClose: () => void }) {
         field={rolesField}
         isValid
       />
-      <button
+      <PendingButton
         className={clsx(
           `rounded border px-4 py-2 text-sm font-bold`,
           'border-indigo-600 bg-indigo-600 text-white',
@@ -185,7 +222,12 @@ function InviteUserView(props: { onClose: () => void }) {
         onClick={handleCreateInvitation}
       >
         Create Invitation Link
-      </button>
+      </PendingButton>
+      {problem && (
+        <p role="alert" className="font-bold text-red-700">
+          The invitation wasn’t created. {problem}
+        </p>
+      )}
       <div>
         {invitations.map((invitation) => (
           <div key={invitation.token}>

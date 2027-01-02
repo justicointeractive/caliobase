@@ -3,8 +3,8 @@ import {
   PrimaryGeneratedPrefixedNanoIdColumn,
   QueryProperty,
 } from '@caliobase/caliobase';
-import { ApiProperty } from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsOptional, IsString } from 'class-validator';
 import { Column } from 'typeorm';
 
 @CaliobaseEntity({
@@ -23,4 +23,11 @@ export class Topic {
   @ApiProperty()
   @QueryProperty()
   name!: string;
+
+  /** No two topics can have the same one. */
+  @Column({ type: String, unique: true, nullable: true })
+  @IsString()
+  @IsOptional()
+  @ApiPropertyOptional({ type: String, nullable: true })
+  webAddress?: string | null;
 }

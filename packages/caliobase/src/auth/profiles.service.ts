@@ -1,5 +1,6 @@
 import { Injectable, Type } from '@nestjs/common';
 import { DataSource, DeepPartial, Repository } from 'typeorm';
+import { checkLinkedRecords } from '../entity-module/checkLinkedRecords';
 import { CaliobaseAuthProfileEntities } from './auth.module';
 import { AbstractOrganizationProfile } from './entities/abstract-organization-profile.entity';
 import { AbstractUserProfile } from './entities/abstract-user-profile.entity';
@@ -57,9 +58,18 @@ export function createProfilesService<
       if (this.userProfileRepo == null) {
         return null;
       }
-      return await this.userProfileRepo.save(
-        this.userProfileRepo.create({ ...profile, user }) as TUserProfile
-      );
+      const created = this.userProfileRepo.create({
+        ...profile,
+        userId: user.id,
+        user,
+      }) as TUserProfile;
+      await checkLinkedRecords(created, this.userProfileRepo.metadata, {
+        manager: this.userProfileRepo.manager,
+        user: { user, organization: null, member: null },
+        organization: null,
+        afterSave: [],
+      });
+      return await this.userProfileRepo.save(created);
     }
 
     socialProfileToUserProfile = socialProfileToUserProfile;
@@ -71,12 +81,18 @@ export function createProfilesService<
       if (this.organizationProfileRepo == null) {
         return null;
       }
-      return await this.organizationProfileRepo.save(
-        this.organizationProfileRepo.create({
-          ...profile,
-          organization,
-        }) as TOrganizationProfile
-      );
+      const created = this.organizationProfileRepo.create({
+        ...profile,
+        organizationId: organization.id,
+        organization,
+      }) as TOrganizationProfile;
+      await checkLinkedRecords(created, this.organizationProfileRepo.metadata, {
+        manager: this.organizationProfileRepo.manager,
+        user: { user: null, organization, member: null },
+        organization,
+        afterSave: [],
+      });
+      return await this.organizationProfileRepo.save(created);
     }
   }
 

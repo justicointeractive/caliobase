@@ -3,8 +3,7 @@ import { useId, useState } from 'react';
 import { useApiContext } from '../context/ApiContext';
 import { DifferentUserError, useUserContext } from '../context/UserContext';
 import { bearerToken } from '../lib/bearerToken';
-import { CancelationError } from '../lib/CancelationError';
-import { getResponseStatus, isConnectionFailure } from '../lib/errorResponse';
+import { describeAccountProblem, isWrongPassword } from '../lib/accountProblem';
 import { focusRing } from '../lib/focusRing';
 import { signInWithProvider } from '../lib/signInWithProvider';
 import { touchTarget } from '../lib/touch';
@@ -154,22 +153,10 @@ export function SignInAgainDialog({
 }
 
 function describeSignInProblem(error: unknown, email: string) {
-  if (error instanceof CancelationError) {
-    return 'The sign-in window was closed. Try again.';
-  }
   if (error instanceof DifferentUserError) {
     return `That’s a different account. Sign in as ${email} to save your changes.`;
   }
-  if (isConnectionFailure(error)) {
-    return 'The connection was lost. Check your internet connection, then try again.';
-  }
-  switch (getResponseStatus(error)) {
-    case 400:
-    case 401:
-      return 'That password isn’t right. Try again.';
-    case 429:
-      return 'Too many tries. Wait a few minutes, then try again.';
-    default:
-      return 'Signing in didn’t work. Wait a minute, then try again.';
-  }
+  return isWrongPassword(error)
+    ? 'That password isn’t right. Try again.'
+    : describeAccountProblem(error);
 }

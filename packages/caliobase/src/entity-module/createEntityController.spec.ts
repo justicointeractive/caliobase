@@ -16,6 +16,7 @@ describe('createEntityController', () => {
     class InjectableModule {}
 
     @CaliobaseEntity({
+      accessPolicy: [{ effect: 'allow', action: '*' }],
       imports: [InjectableModule],
       controller: {
         name: 'foo',
