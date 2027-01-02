@@ -389,14 +389,15 @@ async function expectTooManyAuthAttempts(fn: () => Promise<unknown>) {
 }
 
 function extractHtmlContent(
-  sent: SendMailOptions,
+  sent: SendMailOptions | undefined,
   selector: string,
   extract = 'textContent'
 ) {
-  if (typeof sent.html !== 'string' && !Buffer.isBuffer(sent.html)) {
+  const html = sent?.html;
+  if (typeof html !== 'string' && !Buffer.isBuffer(html)) {
     throw new Error('Invalid HTML content');
   }
-  const jsdomContext = new JSDOM(sent.html);
+  const jsdomContext = new JSDOM(html);
   const doc = jsdomContext.window.document;
   const selectedElement = doc.querySelector(selector);
   if (!selectedElement) {

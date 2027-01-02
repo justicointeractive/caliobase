@@ -2,6 +2,12 @@
 
 This library was generated with [Nx](https://nx.dev).
 
+## Upgrading
+
+Version 0.5 needs `react-router-dom` `^7.18.3` from the site. See
+[Upgrading from 0.8](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase/README.md#upgrading-from-08)
+in the API's guide.
+
 ## Mounting the UI below a subdirectory
 
 `CaliobaseUI` is root-hosted by default. If the CMS is served below a path such as `/cms`, pass `uiBasePath` when building the configuration so React Router generates and matches links under that mount point:

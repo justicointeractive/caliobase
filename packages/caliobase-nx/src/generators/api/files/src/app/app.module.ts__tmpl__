@@ -1,4 +1,4 @@
-import { SendRawEmailCommand, SES } from '@aws-sdk/client-ses';
+import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import {
   CaliobaseModule,
   parseEnvVars,
@@ -8,7 +8,6 @@ import {
 import { DynamicModule, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { createTransport } from 'nodemailer';
-import * as SESTransport from 'nodemailer/lib/ses-transport';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { OrganizationProfile } from './entities/organization-profile.entity';
@@ -18,7 +17,7 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 <% } %>
 
-const ses = new SES({});
+const sesClient = new SESv2Client({});
 
 const envVars = parseEnvVars(({ required, optional }) => ({
   pgConnectionString:
@@ -81,9 +80,7 @@ export class AppModule {
             cdnUrlPrefix: envVars.cdn.urlPrefix,
           }),
           emailTransport: createTransport(
-            <SESTransport.Options>{
-              SES: { aws: { SendRawEmailCommand }, ses },
-            },
+            { SES: { sesClient, SendEmailCommand } },
             { from: envVars.emailFromAddress }
           ),
         }),

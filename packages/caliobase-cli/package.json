@@ -1,12 +1,13 @@
 {
   "name": "@caliobase/cli",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "type": "commonjs",
   "main": "src/index.js",
   "bin": {
     "caliobase": "src/bin.js"
   },
   "dependencies": {
+    "@types/node": "*",
     "commander": "^9.4.0",
     "dotenv": "^16.4.5",
     "tslib": "^2.0.0",

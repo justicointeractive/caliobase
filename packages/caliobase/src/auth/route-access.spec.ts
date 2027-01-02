@@ -28,6 +28,7 @@ import {
   useTestingModule,
 } from '../test/createTestingModule';
 import { fakeUser } from '../test/fakeUser';
+import { whatIsInserted } from '../test/whatIsInserted';
 import { AuthService } from './auth.service';
 import { ChecksOwnToken, Public, RequireRoleOrHigher } from './decorators';
 import { Member } from './entities/member.entity';
@@ -544,16 +545,16 @@ describe('who can use a route', () => {
   });
 
   it('nobody can join by themselves', async () => {
-    const members = db().getRepository(Member);
-    const before = await members.count();
-    const { status, body } = await send(
-      'account',
-      `POST organization/${org.id}/token`,
-      { joinAsGuestIfNotMember: true }
-    );
-    expect(status).toBe(401);
-    expect(body.accessToken).toBeUndefined();
-    expect(await members.count()).toBe(before);
+    const members = await whatIsInserted(db(), Member, async () => {
+      const { status, body } = await send(
+        'account',
+        `POST organization/${org.id}/token`,
+        { joinAsGuestIfNotMember: true }
+      );
+      expect(status).toBe(401);
+      expect(body.accessToken).toBeUndefined();
+    });
+    expect(members).toEqual([]);
   });
 });
 
@@ -568,11 +569,19 @@ describe('an app that lets people join as guests', () => {
     const { id } = await module
       .get<AuthService>(AuthService)
       .createUserWithPassword(fakeUser());
-    const { status } = await request
-      .post(`/organization/${organization.id}/token`)
-      .set('Authorization', `Bearer ${await signer.sign({ userId: id })}`)
-      .send({ joinAsGuestIfNotMember: true });
-    expect(status).toBe(201);
+    const token = await signer.sign({ userId: id });
+    const members = await whatIsInserted(
+      module.get(DataSource),
+      Member,
+      async () => {
+        const { status } = await request
+          .post(`/organization/${organization.id}/token`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ joinAsGuestIfNotMember: true });
+        expect(status).toBe(201);
+      }
+    );
+    expect(members).toMatchObject([{ userId: id }]);
     const member = await module
       .get<OrganizationService>(OrganizationService)
       .getMember(id, organization.id);

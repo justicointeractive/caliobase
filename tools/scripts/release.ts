@@ -7,8 +7,10 @@ import {
   checkVersions,
   git,
   json,
+  packageVersions,
   projects,
   ReleaseProject,
+  waitForPublished,
 } from './release-state';
 
 function command(command: string, args: string[], inherit = false): string {
@@ -98,7 +100,24 @@ function validateRegistry(
     return true;
   });
 }
-function main(): void {
+/** Tests shorten the wait; the release workflow uses the defaults. */
+function waitOptions(): { timeoutMs?: number; intervalMs?: number } {
+  const read = (name: string) => {
+    const value = process.env[name];
+    if (value === undefined) {
+      return undefined;
+    }
+    if (!/^\d+$/.test(value)) {
+      throw new Error(`${name} must be a whole number of milliseconds`);
+    }
+    return Number(value);
+  };
+  return {
+    timeoutMs: read('RELEASE_WAIT_TIMEOUT_MS'),
+    intervalMs: read('RELEASE_WAIT_INTERVAL_MS'),
+  };
+}
+async function main(): Promise<void> {
   const [mode = 'check', ...args] = process.argv.slice(2);
   const baseArg = args.find((arg) => arg.startsWith('--base='));
   const dryRun = args.includes('--dry-run');
@@ -172,10 +191,17 @@ function main(): void {
   }
   // Mark only versions introduced by this merge. Replay its run for recovery;
   // never backfill older missing markers at an unrelated newer HEAD.
-  const unpublished = validateRegistry(specs, true, verifyExisting);
+  // A dry run only previews, so it reports missing versions without waiting.
+  const unpublished = await waitForPublished(
+    (pending) => validateRegistry(pending, true, verifyExisting),
+    specs,
+    dryRun ? { timeoutMs: 0 } : waitOptions()
+  );
   if (unpublished.length) {
     throw new Error(
-      'Cannot tag: some manifest versions have not been published'
+      `Cannot tag: some manifest versions have not been published: ${packageVersions(
+        unpublished
+      )}`
     );
   }
   const tags: string[] = [];
@@ -210,9 +236,7 @@ function main(): void {
     command('git', ['push', '--atomic', 'origin', ...tags], true);
   }
 }
-try {
-  main();
-} catch (error) {
+main().catch((error) => {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);
-}
+});

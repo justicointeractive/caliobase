@@ -62,7 +62,7 @@ exports[`api generator should run successfully: apps/api/project.json 1`] = `
 `;
 
 exports[`api generator should run successfully: apps/api/src/app/app.module.ts 1`] = `
-"import { SendRawEmailCommand, SES } from '@aws-sdk/client-ses';
+"import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import {
   CaliobaseModule,
   parseEnvVars,
@@ -72,13 +72,12 @@ import {
 import { DynamicModule, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { createTransport } from 'nodemailer';
-import * as SESTransport from 'nodemailer/lib/ses-transport';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { OrganizationProfile } from './entities/organization-profile.entity';
 import { UserProfile } from './entities/user-profile.entity';
 
-const ses = new SES({});
+const sesClient = new SESv2Client({});
 
 const envVars = parseEnvVars(({ required, optional }) => ({
   pgConnectionString:
@@ -136,9 +135,7 @@ export class AppModule {
             cdnUrlPrefix: envVars.cdn.urlPrefix,
           }),
           emailTransport: createTransport(
-            <SESTransport.Options>{
-              SES: { aws: { SendRawEmailCommand }, ses },
-            },
+            { SES: { sesClient, SendEmailCommand } },
             { from: envVars.emailFromAddress }
           ),
         }),
@@ -233,14 +230,14 @@ exports[`api generator should run successfully: package.json 1`] = `
 "{
   "name": "@proj/source",
   "dependencies": {
-    "@aws-sdk/client-ses": "^3.171.0",
+    "@aws-sdk/client-sesv2": "^3.1000.0",
     "@caliobase/caliobase": "*",
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
-    "@nestjs/swagger": "7.3.0",
+    "@nestjs/swagger": "7.4.2",
     "axios": "^1.6.0",
-    "nodemailer": "^6.7.5",
+    "nodemailer": "^10.1.4",
     "reflect-metadata": "^0.1.13",
     "rxjs": "^7.8.0",
     "tslib": "^2.3.0"
@@ -261,7 +258,6 @@ exports[`api generator should run successfully: package.json 1`] = `
     "@swc/helpers": "~0.5.11",
     "@types/jest": "^29.5.12",
     "@types/node": "~18.16.9",
-    "@types/nodemailer": "^6.4.4",
     "@typescript-eslint/eslint-plugin": "^7.16.0",
     "@typescript-eslint/parser": "^7.16.0",
     "eslint": "~8.57.0",

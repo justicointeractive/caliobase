@@ -111,6 +111,11 @@ Use `@caliobase/cli <path-to-content-client> command [args...]` for scriptable
 access to a downstream app's generated content client. The CLI can list generated
 methods, call methods with JSON arguments, log in, and exchange machine tokens.
 
+### Upgrading a site
+
+See [Upgrading from 0.8](packages/caliobase/README.md#upgrading-from-08) and
+[Upgrading from 0.7](packages/caliobase/README.md#upgrading-from-07).
+
 ## ☁ Nx Cloud
 
 ### Distributed Computation Caching & Distributed Task Execution
@@ -148,8 +153,10 @@ unreviewed CI commit. Tags mark releases; they never reconstruct version state.
    from the committed manifests, using npm trusted publishing/OIDC. Builds must
    preserve reviewed versions and internal pins. Stable packages use `latest`;
    prereleases use `next`. Registry errors fail closed rather than meaning missing.
-5. After all packages are published, push missing tags for versions introduced by
-   that merge at its exact commit.
+5. After all packages are published, wait up to 10 minutes for npm to list every
+   version, then push missing tags for versions introduced by that merge at its
+   exact commit. If npm still doesn't list one, the release fails, names it and
+   tags nothing.
    Already-published versions are skipped on retry; versions introduced by the
    current merge must report that exact commit as npm `gitHead`, otherwise fail
    as an immutable collision (source provenance, not bit-reproducible-build proof).

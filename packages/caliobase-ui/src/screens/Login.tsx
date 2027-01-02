@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  SetURLSearchParams,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
 import { Branding } from '../components';
 import { Fieldset } from '../components/Fieldset';
@@ -25,7 +29,9 @@ export function LoginScreen() {
 export function useLogin() {
   const navigate = useNavigate();
   const toast = useToastContext();
-  const [searchParams, setSearchParams] = useSearchParams();
+  // Named so that the published types don't point inside React Router.
+  const [searchParams, setSearchParams]: [URLSearchParams, SetURLSearchParams] =
+    useSearchParams();
   const claimInvitation = searchParams.get('token');
 
   const { api, caliobaseUiConfiguration, root } = useApiContext();
@@ -89,7 +95,7 @@ export function useLogin() {
             headers: { ...bearerToken(userAccessToken) },
           })
         ).data.organization;
-        navigate('/');
+        void navigate('/');
       }
 
       let organizationId = organizationOrInvitation?.id;

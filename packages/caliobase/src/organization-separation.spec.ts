@@ -38,6 +38,7 @@ import {
   useTestingModule,
 } from './test/createTestingModule';
 import { fakeUser } from './test/fakeUser';
+import { whatIsInserted } from './test/whatIsInserted';
 
 /**
  * Every test here uses two organizations, "A" and "B", real requests and
@@ -1365,14 +1366,17 @@ describe('separation between organizations', () => {
     it("signing up can't create an organization when that is off", async () => {
       const { userId } = await signUp();
       const person = await as({ userId });
-      const organizations = await db().getRepository(Organization).count();
-      const { status } = await person.post('/organization', {
-        profile: { name: 'Mine' },
-      });
-      expect(status).toBe(403);
-      expect(await db().getRepository(Organization).count()).toBe(
-        organizations
+      const organizations = await whatIsInserted(
+        db(),
+        Organization,
+        async () => {
+          const { status } = await person.post('/organization', {
+            profile: { name: 'Mine' },
+          });
+          expect(status).toBe(403);
+        }
       );
+      expect(organizations).toEqual([]);
       expect(await count(Member, { userId })).toBe(0);
     });
 

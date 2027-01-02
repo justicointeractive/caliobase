@@ -46,13 +46,13 @@ export function DetailView() {
   );
 
   const navigateToList = useCallback(() => {
-    navigate('./..');
+    void navigate('./..');
   }, [navigate]);
 
   const onSave = useCallback(
     async (item: Parameters<typeof save>[0]) => {
       const result = await save(item);
-      navigate(`./../${result.id}`);
+      void navigate(`./../${result.id}`);
     },
     [navigate, save]
   );

@@ -40,7 +40,7 @@ export function AcceptInvitationView() {
       );
 
       setAccessToken(userOrgToken);
-      navigate('/');
+      void navigate('/');
     }
   }, [navigate, setAccessToken, token, userOrgApi]);
 

@@ -324,7 +324,7 @@ describe('saving records', () => {
       repository(type).findOneBy({ userId });
 
     beforeEach(async () => {
-      await repository(type).delete({});
+      await repository(type).deleteAll();
     });
 
     it.each(['post', 'put'] as const)(

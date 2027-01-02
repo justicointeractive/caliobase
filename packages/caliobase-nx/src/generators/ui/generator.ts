@@ -8,7 +8,6 @@ import {
   runTasksInSerial,
   Tree,
 } from '@nx/devkit';
-import { Linter } from '@nx/eslint';
 import { applicationGenerator } from '@nx/react';
 import * as path from 'path';
 import { modifyProjectConfiguration } from '../../lib/modifyProjectConfiguration';
@@ -68,7 +67,7 @@ export default async function (tree: Tree, options: UiGeneratorSchema) {
     name: normalizedOptions.projectName,
     directory: normalizedOptions.projectRoot,
     e2eTestRunner: 'cypress',
-    linter: Linter.EsLint,
+    linter: 'eslint',
     unitTestRunner: 'jest',
     skipFormat: true,
     style: 'css',

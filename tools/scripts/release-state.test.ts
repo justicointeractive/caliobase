@@ -11,7 +11,12 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { checkVersions, checkBuiltManifests } from './release-state';
+import {
+  checkVersions,
+  checkBuiltManifests,
+  ReleaseProject,
+  waitForPublished,
+} from './release-state';
 
 const repo = resolve(__dirname, '../..');
 function fixture(run: (f: ReturnType<typeof setup>) => void) {
@@ -353,6 +358,170 @@ test('actual publish CLI retries only missing versions and dry-run never tags/pu
     const smoke = run('publish');
     assert.notEqual(smoke.status, 0);
     assert.match(smoke.stderr, /ENOENT/);
+  }));
+
+const spec = (name: string): ReleaseProject => ({
+  project: name,
+  root: `packages/${name}`,
+  manifest: { name, version: '1.0.0' },
+});
+/** A clock that only moves when the wait sleeps. */
+function fakeClock() {
+  let time = 0;
+  const sleeps: number[] = [];
+  return {
+    sleeps,
+    now: () => time,
+    sleep: async (ms: number) => {
+      sleeps.push(ms);
+      time += ms;
+    },
+  };
+}
+test('waiting for npm does not pause when every version is listed', async () => {
+  const clock = fakeClock();
+  assert.deepEqual(await waitForPublished(() => [], [spec('a')], clock), []);
+  assert.deepEqual(clock.sleeps, []);
+});
+test('waiting for npm rechecks only versions that are still missing', async () => {
+  const clock = fakeClock();
+  const asked: string[][] = [];
+  const listedAt: Record<string, number> = { a: 0, b: 30_000, c: 240_000 };
+  const missing = await waitForPublished(
+    (pending) => {
+      asked.push(pending.map(({ project }) => project));
+      return pending.filter(({ project }) => clock.now() < listedAt[project]);
+    },
+    ['a', 'b', 'c'].map(spec),
+    clock
+  );
+  assert.deepEqual(missing, []);
+  assert.deepEqual(asked.slice(0, 4), [
+    ['a', 'b', 'c'],
+    ['b', 'c'],
+    ['b', 'c'],
+    ['c'],
+  ]);
+  assert.equal(clock.now(), 240_000);
+});
+test('waiting for npm stops at 10 minutes and returns what is missing', async () => {
+  const clock = fakeClock();
+  const missing = await waitForPublished(
+    (pending) => pending.filter(({ project }) => project === 'b'),
+    ['a', 'b'].map(spec),
+    clock
+  );
+  assert.deepEqual(
+    missing.map(({ project }) => project),
+    ['b']
+  );
+  assert.equal(clock.now(), 600_000);
+});
+test('waiting for npm does not retry a failed check', async () => {
+  const clock = fakeClock();
+  let calls = 0;
+  await assert.rejects(
+    waitForPublished(
+      () => {
+        calls += 1;
+        throw new Error('immutable version collision');
+      },
+      [spec('a')],
+      clock
+    ),
+    /immutable version collision/
+  );
+  assert.equal(calls, 1);
+  assert.deepEqual(clock.sleeps, []);
+});
+
+test('actual tag CLI waits for npm, then tags; otherwise it names what is missing and tags nothing', () =>
+  fixture((f) => {
+    f.bump('core', '1.0.1');
+    f.bump('consumer', '1.0.1', { '@fixture/core': '1.0.1' });
+    const head = f.commit();
+    const origin = join(f.root, '.git', 'origin.git');
+    f.git('init', '-q', '--bare', origin);
+    f.git('remote', 'add', 'origin', origin);
+    // Core is listed at once; consumer only from lookup number LISTED_ON.
+    f.write(
+      'bin/npm',
+      `#!/usr/bin/env node
+const fs = require('node:fs');
+const [, name, field] = process.argv.slice(2);
+if (field === 'gitHead') {
+  console.log(JSON.stringify(process.env.FIXTURE_HEAD));
+  process.exit(0);
+}
+let listed = true;
+if (name === '@fixture/consumer') {
+  fs.appendFileSync(process.env.FIXTURE_LOOKUPS, 'x');
+  listed =
+    fs.readFileSync(process.env.FIXTURE_LOOKUPS, 'utf8').length >=
+    Number(process.env.LISTED_ON);
+}
+console.log(JSON.stringify(listed ? ['1.0.0', '1.0.1'] : ['1.0.0']));
+`
+    );
+    chmodSync(join(f.root, 'bin/npm'), 0o755);
+    const lookups = join(f.root, 'lookups.log');
+    const tag = (listedOn: number, timeout: string, npmHead = head) => {
+      rmSync(lookups, { force: true });
+      return spawnSync(
+        process.execPath,
+        [
+          join(repo, 'node_modules/tsx/dist/cli.mjs'),
+          join(repo, 'tools/scripts/release.ts'),
+          'tag',
+          `--base=${f.base}`,
+        ],
+        {
+          cwd: f.root,
+          env: {
+            ...process.env,
+            PATH: `${join(f.root, 'bin')}:${process.env.PATH}`,
+            FIXTURE_HEAD: npmHead,
+            FIXTURE_LOOKUPS: lookups,
+            LISTED_ON: String(listedOn),
+            RELEASE_WAIT_TIMEOUT_MS: timeout,
+            RELEASE_WAIT_INTERVAL_MS: '20',
+          },
+          encoding: 'utf8',
+        }
+      );
+    };
+    const remoteTags = () => f.git('ls-remote', '--tags', 'origin');
+
+    const never = tag(Number.MAX_SAFE_INTEGER, '500');
+    assert.equal(never.status, 1);
+    assert.match(
+      never.stderr,
+      /have not been published: @fixture\/consumer@1\.0\.1$/m
+    );
+    assert.doesNotMatch(never.stderr, /@fixture\/core/);
+    assert.equal(f.git('tag', '--list'), '');
+    assert.equal(remoteTags(), '');
+
+    // Listing late must not get a version from another commit accepted.
+    const collision = tag(3, '60000', f.base);
+    assert.equal(collision.status, 1);
+    assert.match(collision.stderr, /immutable version collision/);
+    assert.equal(remoteTags(), '');
+
+    assert.match(tag(1, 'soon').stderr, /RELEASE_WAIT_TIMEOUT_MS must be/);
+
+    const late = tag(3, '60000');
+    assert.equal(late.status, 0, late.stderr);
+    assert.match(
+      late.stdout,
+      /Waiting for npm to list: @fixture\/consumer@1\.0\.1$/m
+    );
+    for (const name of ['core', 'consumer']) {
+      assert.match(
+        remoteTags(),
+        new RegExp(`${head}\\trefs/tags/${name}-1\\.0\\.1\\^\\{\\}`)
+      );
+    }
   }));
 
 test(

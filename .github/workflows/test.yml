@@ -9,9 +9,14 @@ on:
 
 jobs:
   test:
+    # Branch protection requires a check named exactly "test".
+    name: ${{ matrix.node-version == '20' && 'test' || format('test (Node {0})', matrix.node-version) }}
     runs-on: ubuntu-latest
-    
-    
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['20', '24']
+
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
@@ -22,7 +27,7 @@ jobs:
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '20'
+        node-version: ${{ matrix.node-version }}
         cache: 'npm'
         
     - name: Install dependencies
@@ -52,6 +57,9 @@ jobs:
       
     - name: Run build
       run: npm run build
+
+    - name: Check that each package declares what its build uses
+      run: npm run test:dependencies
       
     - name: Cleanup test infrastructure
       if: always()

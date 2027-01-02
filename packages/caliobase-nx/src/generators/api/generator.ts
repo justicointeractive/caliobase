@@ -92,7 +92,7 @@ export default async function (tree: Tree, options: ApiGeneratorSchema) {
         '@nestjs/common',
         '@nestjs/core',
         '@nestjs/platform-express',
-        '@aws-sdk/client-ses',
+        '@aws-sdk/client-sesv2',
       ],
       ['@nestjs/schematics', '@nestjs/testing']
     )

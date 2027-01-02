@@ -243,7 +243,7 @@ Facebook is on by default.
 ### Searches in your own code
 
 TypeORM leaves an undefined value out of a search. Caliobase's own searches refuse
-one. From TypeORM 0.3.27, yours can too:
+one. Yours can too:
 
 ```ts
 TypeOrmModule.forRoot({
@@ -257,22 +257,27 @@ TypeOrmModule.forRoot({
 2. Mark the app's own routes that aren't for staff. See "Who can use a route".
 3. List the links that your clients ask for in `allowedRelations`.
 4. Set `guestRole: 'guest'` if people can join by themselves.
-5. Give older linked records their organization, as below.
+5. Give older records their organization, as below.
 6. Check the table after that for answers that your clients handle.
 
-#### Linked records with no organization
+#### Records with no organization
 
 Before 0.8, a record saved inside another one, such as a page's blocks, didn't get
-an organization. Those records still show inside the record that links to them,
-but not in their own type's lists or at their own address. Changing one through
-the record it belongs to gives it the organization. To find the rest, look at each
-type that is saved that way:
+an organization. Neither did one that the app's own code saves straight to the
+database, as an importer does, unless that code sets it. That hasn't changed, so
+make that code set `organization` first.
+
+Those records still show inside the record that links to them, but not in their
+own type's lists or at their own address. Changing one through the record it
+belongs to gives it the organization. To find the rest, look at each type that is
+saved in either way:
 
 ```sql
 SELECT count(*) FROM block WHERE "organizationId" IS NULL;
 ```
 
-Then fill it in from the parent, in a transaction, after a backup:
+Then fill it in, in a transaction, after a backup. Where a record has a parent, use
+the parent's:
 
 ```sql
 UPDATE block
@@ -297,6 +302,13 @@ FROM (
   HAVING count(DISTINCT page."organizationId") = 1
 ) owner
 WHERE tag.id = owner."tagId" AND tag."organizationId" IS NULL;
+```
+
+An imported record may have no parent. If the install has only one organization,
+use that one. Otherwise, decide by where the record came from:
+
+```sql
+UPDATE event SET "organizationId" = 'org_0' WHERE "organizationId" IS NULL;
 ```
 
 Work from the outside in: a parent needs its organization before its children can
@@ -338,6 +350,131 @@ And what else a site may notice:
 - A file's address has a random part, so the same name never replaces a file.
 - Adding and removing links works at a many-to-many address, such as
   `POST /page/:pageId/tags/:tagId`, for people who can change the page.
+
+## Upgrading from 0.8
+
+API 0.9 and admin 0.5 update the packages that Caliobase uses. Routes, records and
+sign-ins work as they do in 0.8, and there are no new migrations. Coming from 0.7,
+follow "Upgrading from 0.7" first.
+
+**What every site does:** set the new versions of the Caliobase packages and run
+`npm install`, keeping `package-lock.json`. npm then updates the packages below, as
+far as the site's `package.json` allows. Many sites need nothing else to run.
+
+### Packages that the site lists
+
+A site and Caliobase have to load the same copy of some packages. These are now
+peer dependencies, so the site's `package.json` decides the version. npm stops
+with a message that names the package when a range doesn't fit. Before, it could
+install a second copy without saying so.
+
+List the ones that the site doesn't have yet. Change a range that can't reach the
+version shown:
+
+| For the API                                                  | Version                        |
+| ------------------------------------------------------------ | ------------------------------ |
+| `@nestjs/common`, `@nestjs/core`, `@nestjs/platform-express` | `^10.4.22`                     |
+| `@nestjs/swagger`                                            | `^7.4.2`                       |
+| `@nestjs/typeorm`                                            | `^10.0.2`                      |
+| `@nestjs/websockets`, only for an app with websockets        | `^10.0.0`                      |
+| `typeorm`                                                    | `^0.3.31`                      |
+| `class-validator`                                            | `^0.14.4`                      |
+| `class-transformer`                                          | `^0.5.1`                       |
+| `reflect-metadata`                                           | `^0.1.13` or `^0.2.0`          |
+| `rxjs`                                                       | `^7.2.0`                       |
+| `react`, `react-dom`                                         | `^18.2.0`, which render emails |
+
+| For the admin        | Version   |
+| -------------------- | --------- |
+| `react`, `react-dom` | `^18.2.0` |
+| `react-router-dom`   | `^7.18.3` |
+
+- A site with the admin that lists `react-router` itself needs `^7.18.3` of that
+  too.
+- Keep the other `@nestjs` packages of version 10, such as `@nestjs/testing`, at
+  the version of `@nestjs/common`.
+- npm can add missing ones by itself, but not with `legacy-peer-deps`, and not
+  reliably in a project that has `overrides`.
+- Add `@types/react` `^18` if TypeScript checks your packages' type files
+  (`skipLibCheck` is off).
+- List any package that your code imports but got only through Caliobase.
+  `@nestjs/testing`, `@aws-sdk/types` and, from the generators, `semver`, NestJS
+  and Caliobase itself are no longer installed for you.
+- `@caliobase/caliobase-cdk` needs `aws-cdk-lib` and `constructs` from the site.
+
+`npm ls react typeorm class-validator @nestjs/common` should then show one version
+of each.
+
+### Code that the newer packages refuse
+
+- **TypeORM** refuses an empty condition: `repository.delete({})` and
+  `repository.update({}, values)` are errors. Use `deleteAll()` and
+  `updateAll(values)`. Tests often clear a table this way.
+- **`class-validator` 0.14** refuses an object whose class has no rules when your
+  own code calls `validate()`. Pass `{ forbidUnknownValues: false }` to allow it.
+  Nest's `ValidationPipe` already does.
+
+### Nodemailer
+
+A site passes its own mail transport to Caliobase, so it installs and updates
+Nodemailer itself. The one it has keeps working, but versions before 10.1.4 have
+published advisories. To update a site that sends through Amazon SES:
+
+1. List `nodemailer` `^10.1.4` and `@aws-sdk/client-sesv2`. Remove
+   `@types/nodemailer` and, if nothing else uses it, `@aws-sdk/client-ses`.
+2. Nodemailer now sends through SES v2:
+
+   ```ts
+   import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
+   import { createTransport } from 'nodemailer';
+
+   const sesClient = new SESv2Client({});
+   const emailTransport = createTransport(
+     { SES: { sesClient, SendEmailCommand } },
+     { from: 'noreply@example.com' }
+   );
+   ```
+
+3. Use the `Transporter` type from `nodemailer` in place of the ones from
+   `nodemailer/lib/ses-transport`.
+4. Allow the `ses:SendEmail` action where the app runs, before the new version
+   starts. `@caliobase/caliobase-cdk` 0.2.51 does. Without it, no email is sent.
+
+### Security overrides for API sites
+
+NestJS 10 pins exact versions of some packages that have published advisories,
+so Caliobase can't update them for a site. npm only applies `overrides` from
+the site's own root `package.json`. Add these, then run `npm install`. The
+`ioredis` entry isn't about an advisory: without it, npm can't install NestJS 10
+and TypeORM 0.3 in a project that has overrides and no lockfile yet. It installs
+nothing by itself.
+
+```json
+"overrides": {
+  "@nestjs/platform-express": {
+    "multer": "^2.5.0",
+    "body-parser": "^1.20.9",
+    "express": "^4.22.3"
+  },
+  "@nestjs/swagger": {
+    "js-yaml": "^4.3.3",
+    "lodash": "^4.18.1"
+  },
+  "@nestjs/microservices": {
+    "ioredis": "^5.0.4"
+  }
+}
+```
+
+**If a Docker image installs from a `package.json` that Nx generates**, copy the
+overrides into that file too, because Nx leaves them out. Otherwise `npm ci` stops
+there, and says that `package.json` and `package-lock.json` aren't in sync. Run
+this after the build, from the root of the repository:
+
+```sh
+overrides="$(npm pkg get overrides)"
+(cd dist/apps/api && npm pkg set --json "overrides=$overrides")
+```
 
 ## Public app content access
 
