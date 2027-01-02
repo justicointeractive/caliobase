@@ -389,10 +389,81 @@ Check whether your clients rely on one of these:
 | Accepting an invitation as someone who is already a member               | `500`                       | `409`, and the invitation stays valid                 |
 
 - A script that deletes a record twice gets a `404` the second time.
+- Look for clients that read an empty `items` as "it's gone, make it again". They
+  now get an error instead, and may stop without saying so. Look above all at
+  installed apps, because people keep using old versions. See "Keeping the empty
+  answer for one type" below.
 - With `socialProviders: []`, the API description has the provider as text. Before,
   it was a number without possible values. Generate your client again to get that.
 - A service's own `update` and `remove` still return an empty list when nothing
   matches. Only the addresses answer differently.
+
+### Keeping the empty answer for one type
+
+Say that an installed app registers each phone as a record, changes that record
+when the language changes, and registers again when `items` comes back empty. Until
+nobody uses that version any more, replace the type's `PATCH` with one that
+answers as in 0.9:
+
+```ts
+import { Inject } from '@nestjs/common';
+import { CaliobaseEntity, CaliobaseRequestUser } from '@caliobase/caliobase';
+
+/** Gives a method the address, access rule and API description of another. */
+const SameRouteAs =
+  (original: object): MethodDecorator =>
+  (_target, _name, { value }) => {
+    for (const key of Reflect.getMetadataKeys(original)) {
+      const metadata = Reflect.getMetadata(key, original);
+      Reflect.defineMetadata(key, metadata, value as object);
+    }
+  };
+
+@CaliobaseEntity<Phone>({
+  controller: {
+    name: 'phone',
+    extend(ControllerClass, ServiceClass) {
+      // named after the type, because generated clients use this name
+      class PhoneController extends ControllerClass {
+        constructor(
+          @Inject(ServiceClass) service: InstanceType<typeof ServiceClass>
+        ) {
+          super(service);
+        }
+
+        @SameRouteAs(ControllerClass.prototype.update)
+        override async update(
+          { id }: Partial<Phone>,
+          changes: Partial<Phone>,
+          { user }: { user: CaliobaseRequestUser }
+        ) {
+          const options = { user, organization: user.organization };
+          return {
+            items: await this.service.update({ id }, changes, options),
+          };
+        }
+      }
+      return PhoneController;
+    },
+  },
+  accessPolicy: [
+    {
+      effect: 'allow',
+      action: ['create', 'update'],
+      items: ({ user }) => ({ userId: user.user?.id }),
+    },
+  ],
+})
+export class Phone {
+  // ...
+}
+```
+
+- A record that isn't there, or that they may not change, is a `200` with no
+  `items` again. Someone that the rule doesn't let change any still gets a `401`.
+- The type's other routes, and all other types, answer as in 0.10. To keep the
+  empty answer for `DELETE` too, replace `remove` in the same way. It gets the
+  address and the request, and calls `this.service.remove({ id }, options)`.
 
 ## Upgrading from 0.8
 

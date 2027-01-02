@@ -1,8 +1,9 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { Controller, Get, Inject, Module } from '@nestjs/common';
 import { IsString } from 'class-validator';
 import { Column, DataSource, PrimaryGeneratedColumn } from 'typeorm';
 import {
   AuthService,
+  CaliobaseRequestUser,
   Member,
   Organization,
   OrganizationService,
@@ -75,6 +76,75 @@ class ClearReview {
   text!: string;
 }
 
+/** The example in the README, under "Upgrading from 0.9". */
+const SameRouteAs =
+  (original: object): MethodDecorator =>
+  (_target, _name, { value }) => {
+    for (const key of Reflect.getMetadataKeys(original)) {
+      const metadata = Reflect.getMetadata(key, original);
+      Reflect.defineMetadata(key, metadata, value as object);
+    }
+  };
+
+/** Registered by an installed app, which makes it again when `items` is empty. */
+function createPhone({ keepsEmptyAnswer }: { keepsEmptyAnswer: boolean }) {
+  @CaliobaseEntity<Phone>({
+    entity: { name: 'clear_phone' },
+    controller: {
+      name: 'clear_phone',
+      extend: keepsEmptyAnswer
+        ? (ControllerClass, ServiceClass) => {
+            class PhoneController extends ControllerClass {
+              constructor(
+                @Inject(ServiceClass) service: InstanceType<typeof ServiceClass>
+              ) {
+                super(service);
+              }
+
+              @SameRouteAs(ControllerClass.prototype.update)
+              override async update(
+                { id }: Partial<Phone>,
+                changes: Partial<Phone>,
+                { user }: { user: CaliobaseRequestUser }
+              ) {
+                const options = { user, organization: user.organization };
+                return {
+                  items: await this.service.update({ id }, changes, options),
+                };
+              }
+            }
+            return PhoneController;
+          }
+        : undefined,
+    },
+    accessPolicy: [
+      { effect: 'allow', action: '*', users: { role: 'moderator' } },
+      { effect: 'allow', action: ['get'], users: { role: 'guest' } },
+      {
+        effect: 'allow',
+        action: ['create', 'update'],
+        users: { role: 'guest' },
+        items: ({ user }) => ({ userId: user.user?.id }),
+      },
+    ],
+  })
+  class Phone {
+    @PrimaryGeneratedColumn('uuid')
+    id!: string;
+
+    @Column()
+    @IsString()
+    userId!: string;
+
+    @Column()
+    @IsString()
+    language!: string;
+  }
+  return Phone;
+}
+
+const Phone = createPhone({ keepsEmptyAnswer: true });
+
 /** An address like a real one, of nothing. */
 const nowhere = '00000000-0000-4000-8000-000000000000';
 
@@ -85,6 +155,7 @@ describe('clear answers', () => {
         HealthModule,
         createEntityModule(ClearPage),
         createEntityModule(ClearReview),
+        createEntityModule(Phone),
       ],
     });
     return { module, signer: module.get(JwtSignerService) };
@@ -201,6 +272,89 @@ describe('clear answers', () => {
       expect((await send(bob.token, 'get', path)).body.item.text).toBe('Good');
     }
   );
+
+  describe('a type that keeps the empty answer', () => {
+    async function createPhones() {
+      const organization = await createOrganization();
+      const register = async () => {
+        const { userId, token } = await organization.join('guest');
+        const body = { userId, language: 'en' };
+        const answer = await send(token, 'post', '/clear_phone', body);
+        expect(answer.status).toBe(201);
+        return { token, path: `/clear_phone/${answer.body.item.id}` };
+      };
+      const change = async (token: string | undefined, path: string) => {
+        const { status, body } = await send(token, 'patch', path, {
+          language: 'fr',
+        });
+        return { status, body };
+      };
+      return { organization, register, change };
+    }
+    const empty = { status: 200, body: { items: [] } };
+
+    it('has no items when the record is not there', async () => {
+      const { organization, register, change } = await createPhones();
+      const { token, path } = await register();
+      const moderator = await organization.join('moderator');
+      expect((await send(moderator.token, 'delete', path)).status).toBe(200);
+      const elsewhere = await (await createPhones()).register();
+
+      for (const gone of [`/clear_phone/${nowhere}`, path, elsewhere.path]) {
+        expect(await change(token, gone)).toEqual(empty);
+      }
+      const { body } = await send(elsewhere.token, 'get', elsewhere.path);
+      expect(body.item.language).toBe('en');
+    });
+
+    it('still changes one that is there', async () => {
+      const { register, change } = await createPhones();
+      const { token, path } = await register();
+      const { status, body } = await change(token, path);
+      expect(status).toBe(200);
+      expect(body.items).toMatchObject([{ language: 'fr' }]);
+      expect((await send(token, 'get', path)).body.item.language).toBe('fr');
+    });
+
+    it('still refuses someone that the rule refuses, before anything else', async () => {
+      const { organization, register } = await createPhones();
+      const { token, path } = await register();
+      const visitor = await signer.sign({ organizationId: organization.id });
+      for (const stranger of [undefined, visitor]) {
+        for (const language of ['fr', 5]) {
+          const answer = await send(stranger, 'patch', path, { language });
+          expect(answer.status).toBe(401);
+        }
+      }
+      expect((await send(token, 'get', path)).body.item.language).toBe('en');
+    });
+
+    it("still doesn't change someone else's, and has no items as before", async () => {
+      const { register, change } = await createPhones();
+      const [alice, bob] = [await register(), await register()];
+      expect(await change(bob.token, alice.path)).toEqual(empty);
+      const { body } = await send(bob.token, 'get', alice.path);
+      expect(body.item.language).toBe('en');
+    });
+
+    it('still checks what is sent', async () => {
+      const { token, path } = await (await createPhones()).register();
+      const { status } = await send(token, 'patch', path, { language: 5 });
+      expect(status).toBe(400);
+    });
+
+    it('is only for that type, and only for the route that was replaced', async () => {
+      const { organization } = await createPhones();
+      const { token } = await organization.join('moderator');
+      const page = `/clear_page/${nowhere}`;
+      const writer = await organization.join('writer');
+      expect(
+        (await send(writer.token, 'patch', page, { title: 'New' })).status
+      ).toBe(404);
+      const phone = `/clear_phone/${nowhere}`;
+      expect((await send(token, 'delete', phone)).status).toBe(404);
+    });
+  });
 
   describe('a token whose person or organization is gone', () => {
     const routes = [
@@ -335,16 +489,33 @@ describe('before the first account is made', () => {
 });
 
 describe('the description of the API', () => {
-  const schemaOf = async (socialProviders?: SocialProvider[]) => {
+  const describeApi = async (
+    options: Parameters<typeof createTestingModule>[0]
+  ) => {
     const module = await createTestingModule({
       typeormOptions: { type: 'better-sqlite3', database: ':memory:' },
       objectStorage: false,
-      socialProviders,
+      ...options,
     });
-    const { components } = createSwaggerDocument(module);
+    const document = createSwaggerDocument(module);
     await module.close();
-    return components?.schemas ?? {};
+    return document;
   };
+  const schemaOf = async (socialProviders?: SocialProvider[]) =>
+    (await describeApi({ socialProviders })).components?.schemas ?? {};
+
+  it('is the same for a type that keeps the empty answer', async () => {
+    const describePhone = (keepsEmptyAnswer: boolean) =>
+      describeApi({
+        imports: [createEntityModule(createPhone({ keepsEmptyAnswer }))],
+      });
+    const kept = await describePhone(true);
+    expect(kept.paths['/clear_phone/{id}'].patch).toMatchObject({
+      operationId: 'PhoneController_update',
+      security: [{ bearer: [] }],
+    });
+    expect(kept).toEqual(await describePhone(false));
+  });
 
   it('has the provider as text, also with no social sign-in', async () => {
     const provider = (schemas: Record<string, unknown>) =>
