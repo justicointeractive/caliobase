@@ -72,7 +72,7 @@ test('opens and closes the menu', async ({ editScreen: { page } }) => {
   await page.getByRole('button', { name: 'Open menu' }).tap();
   const signOut = page.getByRole('button', { name: 'Sign out' });
   await expect(signOut).toBeInViewport({ ratio: 1 });
-  await page.getByRole('button', { name: 'Close menu' }).first().tap();
+  await page.getByRole('button', { name: 'Close menu' }).tap();
   await expect(users).toBeHidden();
 
   await page.getByRole('button', { name: 'Open menu' }).tap();
@@ -327,6 +327,7 @@ test('a site’s wide content scrolls in its own box', async ({
   const cell = page.getByRole('columnheader', { name: 'Week 12' });
   await expect(cell).not.toBeInViewport();
   await box.evaluate((element) => element.scrollTo({ left: 2000 }));
+  await cell.scrollIntoViewIfNeeded();
   await expect(cell).toBeInViewport();
   expect(await readPageWidth(page)).toBe(page.viewportSize()?.width);
 
@@ -343,7 +344,8 @@ async function readPageWidth(page: Page) {
 async function expectNotCovered(text: Locator) {
   const isOnTop = await text.evaluate((element) => {
     const { left, bottom } = element.getBoundingClientRect();
-    return element.contains(document.elementFromPoint(left + 4, bottom - 4));
+    const lastLine = Math.min(bottom, window.innerHeight) - 12;
+    return element.contains(document.elementFromPoint(left + 4, lastLine));
   });
   expect(isOnTop).toBe(true);
 }

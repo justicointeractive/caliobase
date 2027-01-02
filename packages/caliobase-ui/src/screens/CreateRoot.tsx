@@ -64,8 +64,8 @@ export function CreateRoot() {
   }
 
   return (
-    <div className="flex h-screen bg-gray-200">
-      <div className="m-auto grid w-[480px] gap-3 rounded bg-white p-2">
+    <div className="flex min-h-screen bg-gray-200 p-3">
+      <div className="m-auto grid w-full max-w-[480px] grid-cols-1 gap-3 rounded bg-white p-2">
         <h2 className="text-center text-lg font-bold text-gray-600">
           Initial Setup
         </h2>
@@ -82,12 +82,14 @@ export function CreateRoot() {
         <TextInput
           label="Email"
           type="email"
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
         <TextInput
           label="Password"
           type="password"
+          autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />

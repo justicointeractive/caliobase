@@ -11,6 +11,8 @@ import { RoleDetailEditor } from '../components/data/RoleDetailEditor';
 import { useApiContext } from '../context';
 import { useUserContext } from '../context/UserContext';
 import { rolesField } from '../lib/commonFields';
+import { focusRing } from '../lib/focusRing';
+import { touchTarget } from '../lib/touch';
 import { CaliobaseMemberInvitationToken } from '../lib/types';
 import { FocusView } from '../patterns/FocusView';
 import { RecordEditor } from '../patterns/RecordEditor';
@@ -49,8 +51,10 @@ export function OrganizationMemberListView() {
     <>
       {showCreateInvitationDialog && (
         <ModalDialog open={true} setOpen={setShowCreateInvitationDialog}>
-          <div className="max-w-screen w-[500px]">
-            <InviteUserView />
+          <div className="w-[500px] max-w-full">
+            <InviteUserView
+              onClose={() => setShowCreateInvitationDialog(false)}
+            />
           </div>
         </ModalDialog>
       )}
@@ -140,7 +144,7 @@ export function OrganizationMemberDetailView() {
   );
 }
 
-function InviteUserView() {
+function InviteUserView(props: { onClose: () => void }) {
   const { caliobaseUiConfiguration } = useApiContext();
   const { userOrgApi } = useUserContext();
 
@@ -161,7 +165,7 @@ function InviteUserView() {
   }, [roles, userOrgApi]);
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <h3 className="text-xl font-bold">Create one-time-use invitation link</h3>
       <h4>Grant the user these roles:</h4>
       <RoleDetailEditor
@@ -174,7 +178,9 @@ function InviteUserView() {
       <button
         className={clsx(
           `rounded border px-4 py-2 text-sm font-bold`,
-          'border-indigo-600 bg-indigo-600 text-white'
+          'border-indigo-600 bg-indigo-600 text-white',
+          touchTarget,
+          focusRing
         )}
         onClick={handleCreateInvitation}
       >
@@ -189,6 +195,17 @@ function InviteUserView() {
           </div>
         ))}
       </div>
+      <button
+        type="button"
+        className={clsx(
+          'justify-self-end rounded border border-gray-400 px-4 py-2 text-sm font-bold text-gray-700',
+          touchTarget,
+          focusRing
+        )}
+        onClick={props.onClose}
+      >
+        Close
+      </button>
     </div>
   );
 }
@@ -217,10 +234,12 @@ function CopyValueButton(props: { value: string }) {
   }, [props.value]);
 
   return (
-    <div className="grid">
+    <div className="grid grid-cols-1">
       <button
         className={clsx(
-          'group flex items-center rounded  border text-xs',
+          'group flex min-w-0 items-center rounded border text-xs',
+          touchTarget,
+          focusRing,
           didCopy ? 'bg-green-50' : 'hover:bg-indigo-50 hover:underline'
         )}
         onClick={copyValueToClipboard}

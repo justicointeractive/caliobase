@@ -5,12 +5,10 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { ContentField } from '../../lib';
+import { phoneQuery } from '../../lib/touch';
 import { PartialComponentApplication } from '../PartialComponentApplication';
 import { ContentCardList } from './ContentCardList';
 import { TableCell } from './TableCell';
-
-/** Below Tailwind's `md` width, which the pages around a list switch at too. */
-const phoneQuery = '(max-width: 767.98px)';
 
 /** Lists records: in a table on a computer, and as cards on a phone. */
 export function ContentTable<T extends { id: string }>(props: {
@@ -38,7 +36,7 @@ export function ContentTable<T extends { id: string }>(props: {
           ))}
           <col style={{ width: '4rem' }} />
         </colgroup>
-        <thead className="text-xs font-bold text-gray-500">
+        <thead className="text-xs font-bold text-gray-600">
           <tr>
             {fieldsWithTableCells.map((field) => (
               <td key={field.property} className="p-3 py-2">
@@ -62,6 +60,7 @@ export function ContentTable<T extends { id: string }>(props: {
               ))}
               <td className="flex items-center justify-end opacity-0 group-hover:opacity-100">
                 <ActionButton
+                  aria-label="Edit"
                   onClick={(e) => {
                     e.stopPropagation();
                     props.onEditItem(item);
@@ -71,6 +70,7 @@ export function ContentTable<T extends { id: string }>(props: {
                 </ActionButton>
                 {props.onViewItem && (
                   <ActionButton
+                    aria-label="View on the website"
                     onClick={(e) => {
                       e.stopPropagation();
                       props.onViewItem?.(item);

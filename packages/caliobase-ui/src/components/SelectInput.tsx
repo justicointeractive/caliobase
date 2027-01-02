@@ -11,8 +11,16 @@ import { Float } from '@headlessui-float/react';
 import { Combobox } from '@headlessui/react';
 import clsx from 'clsx';
 import { without } from 'lodash';
-import { ComponentProps, Fragment, Key, ReactNode, forwardRef } from 'react';
+import {
+  ComponentProps,
+  Fragment,
+  Key,
+  MouseEvent,
+  ReactNode,
+  forwardRef,
+} from 'react';
 import { ensureArray } from '../lib/ensureArray';
+import { touchTarget } from '../lib/touch';
 import { FullHeightLoader } from '../screens/FullScreenLoader';
 import { LabeledInput } from './LabeledInput';
 
@@ -99,7 +107,8 @@ export function SelectInput<T>({
             aria-describedby={props.describedBy}
             className={({ open }) =>
               clsx(
-                'flex min-w-[16rem] items-center gap-2 px-2 text-left transition-all'
+                'flex items-center gap-2 px-2 text-left transition-all md:min-w-[16rem]',
+                touchTarget
               )
             }
           >
@@ -114,7 +123,11 @@ export function SelectInput<T>({
                       </div>
                       <button
                         type="button"
-                        className="rounded-r px-1 hover:bg-indigo-300"
+                        aria-label="Remove"
+                        className={clsx(
+                          'rounded-r px-1 hover:bg-indigo-300',
+                          touchTarget
+                        )}
                         onClick={(e) => {
                           e.stopPropagation();
                           props.onChange(without(props.value, value));
@@ -134,97 +147,128 @@ export function SelectInput<T>({
             <FontAwesomeIcon icon={faCaretDown} />
           </Wrapper.Button>
 
-          <Wrapper.Options
-            as="div"
-            className="z-10 flex max-h-[22rem] min-w-[16rem] max-w-[calc(100vw-4rem)] flex-col overflow-hidden rounded border border-gray-300 bg-gray-100 shadow-lg"
-          >
+          <div className="z-10 flex max-h-[min(22rem,60vh)] min-w-[16rem] max-w-[calc(100vw-4rem)] flex-col overflow-hidden rounded border border-gray-300 bg-gray-100 shadow-lg">
             {props.onQuery && (
               <div className={clsx('flex items-center gap-2 bg-gray-200 px-2')}>
                 <FontAwesomeIcon icon={faSearch} className="text-gray-400" />
                 <Combobox.Input
                   as={OverrideInputValue}
                   className={clsx(
-                    'flex-1 py-1',
+                    'min-w-0 flex-1 py-1 text-base',
+                    '[@media(pointer:coarse)]:min-h-[44px]',
                     'rounded border bg-transparent outline-none'
                   )}
                   placeholder="Search..."
                   overrideValue={props.query}
+                  aria-label={`Search ${props.label ?? ''}`.trim()}
                   onChange={(e) => props.onQuery?.(e.target.value)}
                 />
+                <button
+                  type="button"
+                  aria-label="Close search"
+                  className={clsx(
+                    '-mr-2 hidden place-items-center [@media(pointer:coarse)]:grid',
+                    touchTarget
+                  )}
+                  onClick={pressEscape}
+                >
+                  <FontAwesomeIcon icon={faClose} />
+                </button>
               </div>
             )}
 
-            <div className="grid grid-cols-1 items-stretch overflow-auto p-1">
-              {!values && (
-                <FullHeightLoader
-                  className="min-h-[2rem]"
-                  spinnerClassName="h-5 w-5"
-                />
-              )}
-              {values?.map((value) => (
-                <Wrapper.Option
-                  as="button"
-                  type="button"
-                  key={valueKey(value)}
-                  value={value}
-                  className={({ active }) =>
-                    clsx(
-                      'flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-left',
-                      active ? 'bg-indigo-700 text-indigo-50' : 'text-gray-600'
-                    )
-                  }
-                >
-                  {({ selected }) => (
-                    <>
-                      {props.multiple && (
-                        <FontAwesomeIcon
-                          icon={selected ? faCheckCircle : faCircle}
-                        />
-                      )}
-                      <div className="flex-1">
-                        {(props.renderOption ?? String)(value) ?? <>&nbsp;</>}
-                      </div>
-                    </>
-                  )}
-                </Wrapper.Option>
-              ))}
-              {values &&
-                props.onCreateFromQuery &&
-                props.query &&
-                !values.some(
-                  (v) => (v as { title?: string })?.title === props.query
-                ) && (
-                  <div
-                    className={clsx(
-                      'grid grid-cols-1',
-                      values.length > 0 && 'mt-1 border-t-2 pt-1'
-                    )}
-                  >
-                    <Wrapper.Option
-                      as="button"
-                      type="button"
-                      value={() => props.onCreateFromQuery?.(props.query ?? '')}
-                      className={({ active }) =>
-                        clsx(
-                          'cursor-pointer rounded px-2 py-1',
-                          'flex items-center gap-2 text-left',
-                          active
-                            ? 'bg-indigo-700 text-indigo-50'
-                            : 'text-gray-600'
-                        )
-                      }
-                    >
-                      <FontAwesomeIcon icon={faPlus} />
-                      <div className="flex-1">Create "{props.query}"</div>
-                    </Wrapper.Option>
-                  </div>
+            {/* A box that scrolls has to be reachable with the keyboard. */}
+            <div className="overflow-auto overscroll-contain" tabIndex={0}>
+              <Wrapper.Options
+                as="div"
+                className="grid grid-cols-1 items-stretch p-1"
+              >
+                {!values && (
+                  <FullHeightLoader
+                    className="min-h-[2rem]"
+                    spinnerClassName="h-5 w-5"
+                  />
                 )}
+                {values?.map((value) => (
+                  <Wrapper.Option
+                    as="button"
+                    type="button"
+                    key={valueKey(value)}
+                    value={value}
+                    className={({ active }) =>
+                      clsx(
+                        'flex cursor-pointer items-center gap-2 rounded px-2 py-1 text-left',
+                        touchTarget,
+                        active
+                          ? 'bg-indigo-700 text-indigo-50'
+                          : 'text-gray-600'
+                      )
+                    }
+                  >
+                    {({ selected }) => (
+                      <>
+                        {props.multiple && (
+                          <FontAwesomeIcon
+                            icon={selected ? faCheckCircle : faCircle}
+                          />
+                        )}
+                        <div className="flex-1">
+                          {(props.renderOption ?? String)(value) ?? <>&nbsp;</>}
+                        </div>
+                      </>
+                    )}
+                  </Wrapper.Option>
+                ))}
+                {values &&
+                  props.onCreateFromQuery &&
+                  props.query &&
+                  !values.some(
+                    (v) => (v as { title?: string })?.title === props.query
+                  ) && (
+                    <div
+                      className={clsx(
+                        'grid grid-cols-1',
+                        values.length > 0 && 'mt-1 border-t-2 pt-1'
+                      )}
+                    >
+                      <Wrapper.Option
+                        as="button"
+                        type="button"
+                        value={() =>
+                          props.onCreateFromQuery?.(props.query ?? '')
+                        }
+                        className={({ active }) =>
+                          clsx(
+                            'cursor-pointer rounded px-2 py-1',
+                            touchTarget,
+                            'flex items-center gap-2 text-left',
+                            active
+                              ? 'bg-indigo-700 text-indigo-50'
+                              : 'text-gray-600'
+                          )
+                        }
+                      >
+                        <FontAwesomeIcon icon={faPlus} />
+                        <div className="flex-1">Create "{props.query}"</div>
+                      </Wrapper.Option>
+                    </div>
+                  )}
+              </Wrapper.Options>
             </div>
-          </Wrapper.Options>
+          </div>
         </Float>
       </Wrapper>
     </LabeledInput>
   );
+}
+
+/** The list only offers the keyboard a way to close without choosing. */
+function pressEscape(event: MouseEvent<HTMLElement>) {
+  event.currentTarget.parentElement
+    ?.querySelector('input')
+    ?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    );
 }
 
 const OverrideInputValue = forwardRef<

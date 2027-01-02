@@ -8,7 +8,9 @@ import {
   useInteractions,
   useRole,
 } from '@floating-ui/react-dom-interactions';
+import clsx from 'clsx';
 import { ComponentProps, useId, useRef, useState } from 'react';
+import { touchTarget } from '../lib/touch';
 import { PendingButton } from './PendingButton';
 
 export function ConfirmButton({
@@ -69,13 +71,13 @@ export function ConfirmButton({
         {open && (
           <FloatingOverlay
             lockScroll
-            className="z-20 grid place-items-center bg-gray-800/80 p-3"
+            className="z-20 grid grid-cols-1 place-items-center overscroll-contain bg-gray-800/80 p-3"
             onPointerEnterCapture={undefined}
             onPointerLeaveCapture={undefined}
           >
             <FloatingFocusManager context={context}>
               <div
-                className="grid gap-3 rounded bg-white p-3 text-gray-800 shadow-2xl"
+                className="grid max-w-full grid-cols-1 gap-3 rounded bg-white p-3 text-gray-800 shadow-2xl"
                 {...getFloatingProps({
                   ref: floating,
                   'aria-labelledby': titleId,
@@ -90,13 +92,19 @@ export function ConfirmButton({
                 </div>
                 <div className="flex justify-end gap-3">
                   <button
-                    className="rounded bg-gray-600 px-4 py-2 text-sm font-bold text-white"
+                    className={clsx(
+                      'rounded bg-gray-600 px-4 py-2 text-sm font-bold text-white',
+                      touchTarget
+                    )}
                     onClick={() => handleOpenChange(false)}
                   >
                     Cancel
                   </button>
                   <PendingButton
-                    className="rounded bg-red-600 px-4 py-2 text-sm font-bold text-white"
+                    className={clsx(
+                      'rounded bg-red-600 px-4 py-2 text-sm font-bold text-white',
+                      touchTarget
+                    )}
                     onClick={handleConfirm}
                   >
                     Delete

@@ -45,7 +45,7 @@ export function AcceptInvitationView() {
   }, [navigate, setAccessToken, token, userOrgApi]);
 
   return (
-    <div className="flex h-screen bg-gray-200">
+    <div className="flex min-h-screen bg-gray-200 p-3">
       {invitation && (
         <div className="m-auto grid gap-3 rounded bg-white p-2">
           <DescribeInvitation invitation={invitation} />

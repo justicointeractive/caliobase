@@ -7,6 +7,7 @@ import { AppRoutes } from '../context/ApiContext';
 import { ToastContextProvider } from '../context/ToastContext';
 import { CaliobaseUiConfiguration, ICaliobaseApi } from '../lib';
 import { mergeRouteTrees } from '../lib/mergeRouteTrees';
+import { touchTarget } from '../lib/touch';
 import { AcceptInvitationView } from './AcceptInvitationView';
 import { CaliobaseProviders } from './CaliobaseProviders';
 import { CreateRoot } from './CreateRoot';
@@ -20,6 +21,7 @@ import {
   OrganizationMemberDetailView,
   OrganizationMemberListView,
 } from './OrganizationMemberView';
+import { ResetPasswordScreen } from './ResetPasswordScreen';
 import { RootUISwitch } from './RootUI';
 
 export function CaliobaseUI<T extends ICaliobaseApi>({
@@ -36,6 +38,10 @@ export function CaliobaseUI<T extends ICaliobaseApi>({
       {
         path: '/invitation',
         element: <AcceptInvitationView />,
+      },
+      {
+        path: '/forgotPassword',
+        element: <ResetPasswordScreen />,
       },
       {
         path: '/',
@@ -79,6 +85,7 @@ export function CaliobaseUI<T extends ICaliobaseApi>({
     <ToastContextProvider
       render={({ content, hide }) => (
         <div
+          role="alert"
           className={clsx(
             'mb-2 overflow-hidden rounded-lg border text-sm shadow-md',
             content.level === 'error'
@@ -92,7 +99,8 @@ export function CaliobaseUI<T extends ICaliobaseApi>({
             </div>
             <button
               onClick={() => hide()}
-              className="px-2 py-1 hover:bg-black/10"
+              aria-label="Close message"
+              className={clsx('px-2 py-1 hover:bg-black/10', touchTarget)}
             >
               <FontAwesomeIcon icon={faClose} />
             </button>

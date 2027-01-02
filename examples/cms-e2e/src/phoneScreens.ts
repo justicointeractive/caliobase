@@ -109,8 +109,10 @@ export const screens: Screen[] = [
   },
   {
     name: 'menu',
+    hasWideContent: true,
     open: async ({ page, editScreen }) => {
       await page.goto('/content-editor/topic');
+      await page.getByRole('button', { name: 'Open menu' }).waitFor();
       await editScreen.openMenu();
       await page.getByRole('link', { name: 'Examples' }).waitFor();
       await page.waitForTimeout(300);

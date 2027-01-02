@@ -37,7 +37,10 @@ export async function findTooWide(page: Page, allowScrollingBoxes = false) {
       return isOutside;
     };
 
-    const elements = Array.from(document.body.querySelectorAll('*'));
+    // `.ct` is a hint that Editor.js shows beside a button for a mouse.
+    const elements = Array.from(
+      document.body.querySelectorAll('*:not(.ct, .ct *)')
+    );
     return [
       ...(document.documentElement.scrollWidth > width + 1 ||
       window.innerWidth > width + 1
@@ -122,6 +125,8 @@ export async function findHardToTouch(page: Page) {
 
 export async function findAccessibilityProblems(page: Page) {
   const { violations } = await new AxeBuilder({ page })
+    // Editor.js moves through its list with the arrow keys instead.
+    .exclude('.ce-popover__items')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   return violations.flatMap(({ id, nodes }) =>

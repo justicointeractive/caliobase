@@ -1,5 +1,6 @@
+import clsx from 'clsx';
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
 import { Branding } from '../components';
 import { Fieldset } from '../components/Fieldset';
@@ -11,12 +12,23 @@ import { useUserContext } from '../context/UserContext';
 import { CaliobaseOrganization, createInstanceFromFields } from '../lib';
 import { CancelationError } from '../lib/CancelationError';
 import { bearerToken } from '../lib/bearerToken';
+import { getResponseStatus, isConnectionFailure } from '../lib/errorResponse';
+import { focusRing } from '../lib/focusRing';
 import { signInWithProvider } from '../lib/signInWithProvider';
+import { touchTarget } from '../lib/touch';
 import { DescribeInvitation } from './AcceptInvitationView';
+import { ResetPasswordScreen } from './ResetPasswordScreen';
 
 export function LoginScreen() {
+  const { pathname } = useLocation();
+
+  // The person who follows the link in that email isn't signed in.
+  if (pathname === '/forgotPassword') {
+    return <ResetPasswordScreen />;
+  }
+
   return (
-    <div className="flex h-screen flex-col place-content-center place-items-center gap-3 bg-gray-200">
+    <div className="flex min-h-screen flex-col place-content-center place-items-center gap-3 bg-gray-200 p-3">
       <Login />
     </div>
   );
@@ -247,7 +259,7 @@ export function Login() {
   } = login;
 
   return (
-    <div className="m-auto grid w-[300px] gap-2">
+    <div className="m-auto grid w-[300px] max-w-full grid-cols-1 gap-2">
       <Branding className="mb-4" />
       {invitation && (
         <div className="flex items-center gap-2 rounded bg-white p-2">
@@ -256,7 +268,11 @@ export function Login() {
           </div>
           <div>
             <button
-              className="rounded bg-gray-200 px-2 py-1 text-xs font-bold text-gray-600"
+              className={clsx(
+                'rounded bg-gray-200 px-2 py-1 text-xs font-bold text-gray-700',
+                touchTarget,
+                focusRing
+              )}
               onClick={() => setSearchParams({})}
             >
               Decline
@@ -268,7 +284,7 @@ export function Login() {
         onSubmit={(e) => {
           e.preventDefault();
         }}
-        className="grid gap-3 rounded bg-white p-2"
+        className="grid grid-cols-1 gap-3 rounded bg-white p-2"
       >
         {showPasswordAuth && <PasswordLoginFormFragment {...login} />}
 
@@ -286,7 +302,11 @@ export function Login() {
       </form>
       {!showPasswordAuth && (
         <button
-          className="text-sm text-gray-500"
+          className={clsx(
+            'rounded text-sm text-gray-700',
+            touchTarget,
+            focusRing
+          )}
           onClick={() => setShowPasswordAuth(true)}
         >
           {modeLabel} with password
@@ -294,6 +314,22 @@ export function Login() {
       )}
     </div>
   );
+}
+
+const linkButtonClassName = clsx('rounded px-2 py-1', touchTarget, focusRing);
+
+class NoEmailError extends Error {}
+
+function describeResetProblem(error: unknown) {
+  if (error instanceof NoEmailError) {
+    return 'Type your email address first.';
+  }
+  if (isConnectionFailure(error)) {
+    return 'The connection was lost. Check your internet connection, then try again.';
+  }
+  return getResponseStatus(error) === 429
+    ? 'Too many tries. Wait a few minutes, then try again.'
+    : 'The email wasn’t sent. Wait a minute, then try again.';
 }
 
 function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
@@ -324,6 +360,28 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
       ? createInstanceFromFields(organizationProfileFields)
       : null
   );
+
+  const [resetResult, setResetResult] = useState<{
+    isSent: boolean;
+    message: string;
+  }>();
+
+  const requestNewPassword = async () => {
+    setResetResult(undefined);
+    try {
+      if (email.trim() === '') {
+        throw new NoEmailError();
+      }
+      await onForgotPassword({ email });
+      setResetResult({
+        isSent: true,
+        message: 'Check your email for a link to choose a new password.',
+      });
+    } catch (error) {
+      setResetResult({ isSent: false, message: describeResetProblem(error) });
+      throw error;
+    }
+  };
 
   return (
     <>
@@ -356,6 +414,7 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
       <TextInput
         label="Password"
         type="password"
+        autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
@@ -368,15 +427,26 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
           >
             Log In
           </PendingButton>
-          <button
-            className="rounded px-2 py-1 text-indigo-600"
-            onClick={() => onForgotPassword({ email })}
+          <PendingButton
+            className={clsx(linkButtonClassName, 'text-indigo-600')}
+            onClick={requestNewPassword}
           >
             Forgot Password
-          </button>
+          </PendingButton>
+          {resetResult && (
+            <p
+              role={resetResult.isSent ? 'status' : 'alert'}
+              className={clsx(
+                'text-center text-sm font-bold',
+                resetResult.isSent ? 'text-green-800' : 'text-red-700'
+              )}
+            >
+              {resetResult.message}
+            </p>
+          )}
           {(allowCreateOwnOrganizations || claimInvitation) && (
             <button
-              className="rounded px-2 py-1 text-gray-600"
+              className={clsx(linkButtonClassName, 'text-gray-600')}
               onClick={() => setMode('create')}
             >
               Create new account
@@ -401,10 +471,10 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
             Create Account
           </PendingButton>
           <button
-            className="rounded px-2 py-1 text-gray-600"
+            className={clsx(linkButtonClassName, 'text-gray-600')}
             onClick={() => setMode('login')}
           >
-            Log with an account
+            Log in with an account
           </button>
         </>
       )}

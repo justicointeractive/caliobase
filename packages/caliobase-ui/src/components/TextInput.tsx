@@ -34,7 +34,7 @@ function createTextInput<T extends 'input' | 'textarea'>(
           className: clsx(
             componentProps?.className,
             props?.className,
-            'bg-transparent p-2 pt-4 pb-1',
+            'w-full min-w-0 bg-transparent p-2 pt-4 pb-1',
             'outline-none'
           ),
         })}

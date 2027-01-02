@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { useLatestValueRef } from 'use-async-effect-state';
+import { touchTarget } from '../lib/touch';
 
 let toastUid = 0;
 
@@ -112,7 +113,9 @@ export function ToastContextProvider({
       <Transition
         show={toasts.length > 0}
         unmount
-        className={clsx(className ?? 'fixed top-0 right-0 grid w-[320px] p-2')}
+        className={clsx(
+          className ?? 'fixed right-0 top-0 grid w-[320px] max-w-full p-2'
+        )}
       >
         <div className="relative" style={{ height: renderedToasts.offsetTop }}>
           <div
@@ -120,7 +123,10 @@ export function ToastContextProvider({
             style={{ top: renderedToasts.offsetTop }}
           >
             <button
-              className="rounded-full bg-gray-800/75 px-4 py-1 text-sm text-white hover:bg-gray-600/75"
+              className={clsx(
+                'rounded-full bg-gray-800/75 px-4 py-1 text-sm text-white hover:bg-gray-600/75',
+                touchTarget
+              )}
               onClick={() => toasts.forEach((toast) => toast.hide())}
             >
               Clear All

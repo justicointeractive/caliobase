@@ -45,9 +45,9 @@ export function LabeledInput<TValue>({
       <label
         htmlFor={inputId}
         className={clsx(
-          'pointer-events-none absolute bg-[color:var(--bg)] font-bold ',
+          'pointer-events-none absolute max-w-[calc(100%-1rem)] truncate bg-[color:var(--bg)] font-bold',
           'transition-all',
-          !isValid ? 'text-red-800' : 'text-gray-500',
+          !isValid ? 'text-red-800' : 'text-gray-600',
           showLargeLabel
             ? 'left-2 top-[calc(0.5em+0.125em)] opacity-0'
             : 'left-2 top-1 text-xs'
@@ -58,9 +58,9 @@ export function LabeledInput<TValue>({
       <span
         aria-hidden
         className={clsx(
-          'pointer-events-none absolute bg-[color:var(--bg)] font-bold',
+          'pointer-events-none absolute max-w-[calc(100%-1rem)] truncate bg-[color:var(--bg)] font-bold',
           'transition-all',
-          !isValid ? 'text-red-800' : 'text-gray-500',
+          !isValid ? 'text-red-800' : 'text-gray-600',
           showLargeLabel
             ? 'left-2 top-[calc(0.5em+0.125em)]'
             : 'left-2 top-1 text-xs opacity-0'

@@ -198,7 +198,8 @@ const appConfig = new CaliobaseUiConfigurationBuilder(Api, {
       },
     ],
     menuItemIcon: faTag,
-    accessories: () => <DateRange />,
+    accessories: (props) =>
+      'items' in props && props.items.length > 0 ? <DateRange /> : <></>,
   })
   .build();
 

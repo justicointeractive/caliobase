@@ -7,6 +7,7 @@ import { usePendingUpload } from '../hooks/usePendingUpload';
 import { useUploadImage } from '../hooks/useUploadImage';
 import { ContentField } from '../lib';
 import { focusRing } from '../lib/focusRing';
+import { touchTarget } from '../lib/touch';
 
 export function ImageUpload({
   image: existingFile,
@@ -85,7 +86,12 @@ export function ImageUpload({
             <FontAwesomeIcon className="h-12 w-12" icon={faUpload} />
             <div>
               <span className="block font-bold">{field.label}</span>
-              Drop an image here to upload or click to browse.
+              <span className="[@media(pointer:coarse)]:hidden">
+                Drop an image here to upload or click to browse.
+              </span>
+              <span className="hidden [@media(pointer:coarse)]:inline">
+                Tap to choose a picture.
+              </span>
             </div>
           </button>
         )}
@@ -96,7 +102,8 @@ export function ImageUpload({
             type="button"
             aria-label={`Replace ${field.label}`}
             className={clsx(
-              'flex rounded border border-gray-400 bg-gray-200 p-2 text-gray-700',
+              'flex items-center justify-center rounded border border-gray-400 bg-gray-200 p-2 text-gray-700',
+              touchTarget,
               focusRing
             )}
             onClick={handleChooseFile}
@@ -107,7 +114,8 @@ export function ImageUpload({
             type="button"
             aria-label={`Remove ${field.label}`}
             className={clsx(
-              'flex rounded border border-gray-400 bg-gray-200 p-2 text-gray-700',
+              'flex items-center justify-center rounded border border-gray-400 bg-gray-200 p-2 text-gray-700',
+              touchTarget,
               focusRing
             )}
             onClick={handleClearFile}

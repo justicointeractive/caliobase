@@ -8,7 +8,8 @@ S3-compatible server, at phone and computer width.
 2. Install the browsers once: `npx playwright install chromium webkit`
 3. From the repository root, run `npm run e2e`
 
-Ports 5200 and 5201 must be free. Screenshots go to `tmp/cms-e2e/results`.
+Ports 5200 and 5201 must be free. Set `E2E_STORAGE_URL` if the storage server
+isn't at `http://127.0.0.1:9000`. Screenshots go to `tmp/cms-e2e/results`.
 
 `phoneScreens.ts` lists every screen. Add a new screen there, and
 `phoneScreens.spec.ts` checks at 320, 390 and 430 pixels, and sideways, that it

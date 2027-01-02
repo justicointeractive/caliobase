@@ -1,4 +1,4 @@
-import { expect, test } from './admin';
+import { EditScreen, expect, test } from './admin';
 import {
   findAccessibilityProblems,
   findHardToTouch,
@@ -7,12 +7,8 @@ import {
 import { openScreen, screens } from './phoneScreens';
 
 for (const screen of screens) {
-  test(`${screen.name} works on a phone`, async ({
-    page,
-    api,
-    editScreen,
-  }, testInfo) => {
-    await openScreen(screen, { page, api, editScreen });
+  test(`${screen.name} works on a phone`, async ({ page, api }, testInfo) => {
+    await openScreen(screen, { page, api, editScreen: new EditScreen(page) });
     await page.screenshot({ path: testInfo.outputPath(`${screen.name}.png`) });
 
     expect
