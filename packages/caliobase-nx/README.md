@@ -115,6 +115,31 @@ needs their own values:
 Emails go through Amazon SES, and uploads through S3, so both also need AWS
 credentials and a region.
 
+### Put the API in an image
+
+Add this `Dockerfile` to the top folder of the project:
+
+```dockerfile
+FROM node:24-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY dist/apps/api ./dist/apps/api
+COPY apps/api/migrations ./apps/api/migrations
+CMD ["node", "dist/apps/api/main.js"]
+```
+
+Then build the API and the image, and give the container the settings above:
+
+```bash
+npx nx build api
+docker build -t my-site-api .
+```
+
+The image installs from the project's own `package.json` and lockfile. Those have
+the security `overrides`, so neither the Dockerfile nor your CI has to add them.
+
 See [Deploying Caliobase-backed sites](https://github.com/justicointeractive/caliobase/blob/main/docs/deploying-caliobase-backed-sites.md)
 to put the site online.
 

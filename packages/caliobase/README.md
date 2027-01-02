@@ -405,6 +405,22 @@ version shown:
 `npm ls react typeorm class-validator @nestjs/common` should then show one version
 of each.
 
+### A site with its own router around the admin
+
+The admin brings its own router. Up to 0.4 it also installed its own copy of
+React Router, so a site could have another router around it. From admin 0.5 they
+share one copy, and React Router refuses a router inside another one. **The site
+stays blank until its own router is removed** from around `CaliobaseUI` or
+`CaliobaseProviders`. The browser's console shows one of these:
+
+- Admin 0.5.0: "You cannot render a \<Router> inside another \<Router>."
+- Admin 0.5.1 and later: "The admin brings its own router."
+
+To read the address above the admin, use `window.location`. A page that has to
+work outside the admin, such as a public shared link, needs a router of its own
+beside the admin, not around it. The admin's README has
+[an example](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase-ui/README.md#the-admin-brings-its-own-router).
+
 ### Code that the newer packages refuse
 
 - **TypeORM** refuses an empty condition: `repository.delete({})` and
@@ -466,15 +482,27 @@ nothing by itself.
 }
 ```
 
-**If a Docker image installs from a `package.json` that Nx generates**, copy the
-overrides into that file too, because Nx leaves them out. Otherwise `npm ci` stops
-there, and says that `package.json` and `package-lock.json` aren't in sync. Run
-this after the build, from the root of the repository:
+**In a Docker image,** install from the project's own `package.json` and lockfile.
+They already have the overrides, so neither the Dockerfile nor your CI has to add
+them:
 
-```sh
-overrides="$(npm pkg get overrides)"
-(cd dist/apps/api && npm pkg set --json "overrides=$overrides")
+```dockerfile
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
 ```
+
+[Put the API in an image](https://github.com/justicointeractive/caliobase/blob/main/packages/caliobase-nx/README.md#put-the-api-in-an-image)
+has the whole file.
+
+An image can also install from the `package.json` and lockfile that Nx writes to
+`dist` with `generatePackageJson`. Then `npm ci` needs two things from Nx:
+
+- **The overrides.** Nx 19.7 and later copy them from the root `package.json`. With
+  an older Nx, also put them in the app's own `package.json`, such as
+  `apps/api/package.json`. Nx starts from that file and keeps them.
+- **The packages that they change.** Nx before 22.6.5 can leave those out of the
+  lockfile. `npm ci` then stops and lists them as missing. Install from the
+  project's own files instead.
 
 ## Public app content access
 
@@ -498,6 +526,67 @@ Downstream apps should prefer generated OpenAPI clients for Caliobase calls. If
 controller or entity changes affect the API shape, regenerate the client and
 commit the generated artifacts rather than maintaining hand-written fetch
 wrappers.
+
+## Two people editing the same record
+
+By default the last save wins. To refuse a save or delete made from an older
+copy, add TypeORM's `@VersionColumn()` to the entity:
+
+```ts
+import { VersionColumn } from 'typeorm';
+
+@CaliobaseEntity({
+  controller: { name: 'page' },
+  accessPolicy: [{ effect: 'allow', action: '*', users: { role: 'writer' } }],
+})
+export class Page {
+  // The default gives rows that already exist a version.
+  @VersionColumn({ default: 1 })
+  version!: number;
+}
+```
+
+This adds one column, so it needs a migration. Entities without it need no
+change and behave as before.
+
+Responses with one record then have an `ETag`, such as `"3.Zk1q0aXv9LwB2c-d"`. A
+client sends it back to say which copy it edited:
+
+```http
+PATCH /page/page_123
+If-Match: "3.Zk1q0aXv9LwB2c-d"
+```
+
+| Request                                                     | Result                                                     |
+| ----------------------------------------------------------- | ---------------------------------------------------------- |
+| The stored record is still at that version                  | Saved. The response has the new `ETag`                     |
+| The record was changed or deleted since                     | `412 Precondition Failed`, and nothing is changed          |
+| No `If-Match`, as from scripts and older clients            | Saved. The version still moves on, so other editors notice |
+| Two requests for the same version arrive at the same moment | One is saved and the other gets `412`                      |
+
+- The Caliobase admin sends `If-Match` by itself.
+- `PATCH`, `PUT` and `DELETE` check `If-Match`.
+- A controller that replaces `update`, `upsert` or `remove` and calls the
+  service itself has to pass `ifMatch: getIfMatch(request)` along with `user` and
+  `organization`.
+- A save that is refused for another reason, such as a linked record that isn't
+  there, doesn't use up the version.
+- Don't put a validation decorator on the version column. Clients shouldn't set
+  it.
+- The version changes when the record is saved, including its links to other
+  records. Requests to the separate relation endpoints, such as
+  `POST /page/page_123/tags`, don't change it.
+- When the admin is on a different origin from the API, allow the `If-Match`
+  request header in CORS. Caliobase exposes `ETag` itself.
+- PostgreSQL and MySQL decide simultaneous saves correctly. TypeORM shares one
+  connection for SQLite and can't run two transactions at once, so use SQLite
+  for development only.
+
+## Deleting a record that others use
+
+When another record links to it through a foreign key that blocks the delete,
+the API answers `409 Conflict` and changes nothing. TypeORM's `onDelete` option
+on the relation decides whether the delete is blocked.
 
 ## Cancellable server-side object storage
 

@@ -1,10 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "sourceMap": false,
-    "outDir": "../../dist/out-tsc",
-    "allowJs": true,
-    "types": ["cypress", "node"]
+    "noEmit": true,
+    "module": "commonjs",
+    "esModuleInterop": true,
+    "types": ["node"]
   },
-  "include": ["src/**/*.ts", "src/**/*.js"]
+  "include": ["playwright.config.ts", "src/**/*.ts"]
 }

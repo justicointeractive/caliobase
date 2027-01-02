@@ -1,7 +1,9 @@
+export * from './BooleanValueEditor';
 export * from './ContentTable';
 export * from './DetailEditorComponent';
 export * from './EditorJs';
 export * from './EditorJsValueEditor';
+export * from './FileValueEditor';
 export * from './ImageTableCell';
 export * from './ItemView';
 export * from './RelationalDetailEditor';
@@ -9,3 +11,4 @@ export * from './SelectValueEditor';
 export * from './SlugValueEditor';
 export * from './TableCellComponent';
 export * from './TextValueEditor';
+export * from './TimeValueEditor';

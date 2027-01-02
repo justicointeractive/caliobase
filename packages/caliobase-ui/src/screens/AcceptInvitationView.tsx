@@ -2,7 +2,10 @@ import { invariant } from 'circumspect';
 import { useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
+import { PendingButton } from '../components/PendingButton';
+import { useToastContext } from '../context/ToastContext';
 import { useUserContext } from '../context/UserContext';
+import { describeAccountProblem } from '../lib/accountProblem';
 import { CaliobaseMemberInvitationToken } from '../lib/types';
 
 export function AcceptInvitationView() {
@@ -11,6 +14,7 @@ export function AcceptInvitationView() {
   const token = useSearchParams()[0].get('token');
 
   const { userOrgApi, setAccessToken } = useUserContext();
+  const toast = useToastContext();
 
   const [invitation] = useAsyncEffectState(
     undefined,
@@ -45,16 +49,25 @@ export function AcceptInvitationView() {
   }, [navigate, setAccessToken, token, userOrgApi]);
 
   return (
-    <div className="flex h-screen bg-gray-200">
+    <div className="flex min-h-screen bg-gray-200 p-3">
       {invitation && (
         <div className="m-auto grid gap-3 rounded bg-white p-2">
           <DescribeInvitation invitation={invitation} />
-          <button
+          <PendingButton
             className="rounded bg-indigo-700 p-3 font-bold text-white"
-            onClick={handleAcceptInvitation}
+            onClick={() =>
+              handleAcceptInvitation().catch((err) => {
+                toast.show({
+                  level: 'error',
+                  title: 'That didn’t work',
+                  message: describeAccountProblem(err),
+                });
+                throw err;
+              })
+            }
           >
             Accept this invitation
-          </button>
+          </PendingButton>
         </div>
       )}
       {invitation === null && (

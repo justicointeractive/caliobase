@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { ComponentProps, createElement } from 'react';
+import { ComponentProps, createElement, useId } from 'react';
 import { LabeledInput } from './LabeledInput';
 
 function createTextInput<T extends 'input' | 'textarea'>(
@@ -15,20 +15,26 @@ function createTextInput<T extends 'input' | 'textarea'>(
     label: string;
     isValid?: boolean;
   } & ComponentProps<T>) {
+    const generatedId = useId();
+    const inputId = props.id ?? generatedId;
+
     return (
       <LabeledInput
         value={props.value}
         label={label}
         placeholder={placeholder}
         isValid={isValid}
+        inputId={inputId}
       >
         {createElement(as, {
           ...componentProps,
           ...props,
+          id: inputId,
+          'aria-invalid': isValid === false || undefined,
           className: clsx(
             componentProps?.className,
             props?.className,
-            'bg-transparent p-2 pt-4 pb-1',
+            'w-full min-w-0 bg-transparent p-2 pt-4 pb-1',
             'outline-none'
           ),
         })}

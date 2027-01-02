@@ -42,22 +42,21 @@ function run(
   });
 }
 
-/** The commands a person copies from the README. */
-function readmeCommands(contains: string): string {
+/** The commands, or the file, that a person copies from the README. */
+function fromReadme(contains: string, language = 'bash'): string {
   const readme = readFileSync('packages/caliobase-nx/README.md', 'utf8');
-  const block = [...readme.matchAll(/```bash\n([^`]+)```/g)]
+  const fence = new RegExp(`\`\`\`${language}\\n([^\`]+)\`\`\``, 'g');
+  const block = [...readme.matchAll(fence)]
     .map(([, commands]) => commands)
     .find((commands) => commands.includes(contains));
-  assert(block, `The README has no commands with ${contains}`);
+  assert(block, `The README has no ${language} with ${contains}`);
   return block;
 }
 
 /** Adds the README's example type, as a person would. */
 function addReadmeType(site: string) {
-  const readme = readFileSync('packages/caliobase-nx/README.md', 'utf8');
-  const source = /```ts\n([^`]+)```/.exec(readme)?.[1];
-  assert(source, 'The README has no example type');
   const app = join(site, 'apps/api/src/app');
+  const source = fromReadme('CaliobaseEntity', 'ts');
   writeFileSync(join(app, 'entities/page.entity.ts'), source);
   const path = join(app, 'app.module.ts');
   const module = readFileSync(path, 'utf8');
@@ -170,6 +169,34 @@ async function checkSite() {
   await checkWhoCanUseIt(session.accessToken, organizationId);
 }
 
+/** Builds the README's image, then runs it on the site that is already in use. */
+async function checkImage(site: string, env: NodeJS.ProcessEnv) {
+  const image = `caliobase-new-site-${process.pid}`;
+  const port = 3325;
+  const overridden = ['express', 'body-parser', 'multer', 'js-yaml'];
+  writeFileSync(join(site, 'Dockerfile'), fromReadme('npm ci', 'dockerfile'));
+  // The host's network, because the packages and the database are on it.
+  const docker = (...args: string[]) => run('docker', args, site, env);
+  try {
+    await docker('build', '--network', 'host', '--tag', image, '.');
+    // fails when what is installed doesn't match the overrides
+    await docker('run', '--rm', image, 'npm', 'ls', ...overridden);
+    await docker(
+      ...['run', '--detach', '--name', image, '--network', 'host'],
+      ...['--env-file', 'apps/api/.env', '--env', `PORT=${port}`],
+      ...['--env', 'PG_CONNECTION_STRING', image]
+    );
+    const answer = await waitFor(`http://localhost:${port}/api/root`, []);
+    assert.equal((await answer.json()).hasRootMember, true);
+  } catch (error) {
+    await docker('logs', image).catch(() => undefined);
+    throw error;
+  } finally {
+    await docker('rm', '--force', image).catch(() => undefined);
+    await docker('rmi', '--force', image).catch(() => undefined);
+  }
+}
+
 async function main() {
   const folder = mkdtempSync(join(tmpdir(), 'caliobase-new-site-'));
   const site = join(folder, 'my-site');
@@ -200,7 +227,7 @@ async function main() {
   try {
     await run(
       'bash',
-      ['-euo', 'pipefail', '-xc', readmeCommands('create-nx-workspace')],
+      ['-euo', 'pipefail', '-xc', fromReadme('create-nx-workspace')],
       folder,
       env
     );
@@ -233,6 +260,7 @@ async function main() {
     }
     await waitFor(`${admin}/api/root`, servers);
     await checkSite();
+    await checkImage(site, env);
     console.log('\nThe new site works.');
   } finally {
     for (const { pid } of servers) {

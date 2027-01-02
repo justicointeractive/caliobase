@@ -29,6 +29,7 @@ export const rolesField: ContentField<'roles', string[], unknown> = {
   property: 'roles',
   defaultValue: () => null,
   editor: RoleDetailEditor,
+  tableCell: { component: StringTableCell, onPhone: 'detail' },
 };
 
 export const userEmailField: ContentField<'email', string, unknown> = {

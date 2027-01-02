@@ -16,7 +16,7 @@ export const RelationalDetailEditor: DetailEditorComponent<
     titleField?: string;
     multiple?: boolean;
   }
-> = ({ field, value, onChange, options }) => {
+> = ({ field, value, isValid, describedBy, onChange, options }) => {
   type RelatedItem = { id: string; title: string };
 
   const titleField = options?.titleField ?? 'title';
@@ -72,6 +72,8 @@ export const RelationalDetailEditor: DetailEditorComponent<
       valueKey={(v) => v.id}
       multiple={options?.multiple}
       label={field.label}
+      isValid={isValid}
+      describedBy={describedBy}
       value={value}
       onChange={onChange}
       query={query}

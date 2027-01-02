@@ -6,23 +6,25 @@ import {
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { dataDirectory } from '../dataDirectory';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { Example } from './entities/example.entity';
 import { Image } from './entities/image.entity';
 import { OrganizationProfile } from './entities/organization-profile.entity';
+import { Topic } from './entities/topic.entity';
 import { UserProfile } from './entities/user-profile.entity';
 
 @Module({
   imports: [
     TypeOrmModule.forRoot({
       type: 'better-sqlite3',
-      database: './tmp/test-data.db',
+      database: `${dataDirectory}/test-data.db`,
       autoLoadEntities: true,
     }),
     CaliobaseModule.forRootAsync({
       allowCreateOwnOrganizations: true,
-      controllerEntities: [Image, Example],
+      controllerEntities: [Image, Example, Topic],
       otherEntities: [],
       profileEntities: {
         OrganizationProfile,

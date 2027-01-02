@@ -52,6 +52,20 @@ jobs:
     - name: Run tests
       run: npm run test
       
+    - name: Run browser tests
+      if: matrix.node-version == '20'
+      run: |
+        npx playwright install --with-deps chromium webkit
+        npm run e2e
+      
+    - name: Keep browser test results
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: browser-test-results-${{ matrix.node-version }}
+        path: tmp/cms-e2e/results
+        if-no-files-found: ignore
+        
     - name: Run linting
       run: npm run lint
       
