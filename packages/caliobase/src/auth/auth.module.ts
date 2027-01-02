@@ -1,6 +1,6 @@
 import { DynamicModule, Module, Type } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, ModulesContainer, Reflector } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { nonNull } from 'circumspect';
@@ -27,6 +27,7 @@ import { UserOtp } from './entities/user-otp.entity';
 import { UserPassword } from './entities/user-password.entity';
 import { UserSocialLogin } from './entities/user-social-login.entity';
 import { User } from './entities/user.entity';
+import { GatewayGuard, guardGateways } from './guards/guardGateways';
 import { JwtAuthGuard } from './guards/jwt.guard';
 import { JwtSignerService } from './jwt-signer.service';
 import { JwtStrategy } from './jwt.strategy';
@@ -200,6 +201,11 @@ export class CaliobaseAuthModule {
         {
           provide: APP_GUARD,
           useClass: JwtAuthGuard,
+        },
+        {
+          provide: GatewayGuard,
+          useFactory: guardGateways,
+          inject: [ModulesContainer, Reflector],
         },
         { provide: AbstractAuthController, useClass: authController },
         {

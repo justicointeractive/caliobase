@@ -17,6 +17,7 @@ import { IOneToManyRelationController } from './IOneToManyRelationController';
 
 describe('one to many relationships', () => {
   @CaliobaseEntity({
+    accessPolicy: [{ effect: 'allow', action: '*' }],
     entity: { name: 'one_to_many_card' },
     controller: { name: 'card' },
   })
@@ -33,6 +34,7 @@ describe('one to many relationships', () => {
   }
 
   @CaliobaseEntity({
+    accessPolicy: [{ effect: 'allow', action: '*' }],
     entity: { name: 'one_to_many_card_note' },
     controller: { name: 'note' },
   })

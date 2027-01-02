@@ -5,6 +5,7 @@ import {
   isPermissionFailure,
   isSignInExpired,
 } from './errorResponse';
+import { messageForRefusedFields } from './refusedFields';
 import { ContentField } from './types';
 import { explainValidationMessage } from './validationMessages';
 
@@ -104,14 +105,43 @@ export function describeSaveProblem(
     };
   }
 
+  const messages = getResponseMessages(error);
+
   if (isPermissionFailure(error)) {
-    return notAllowed;
+    return {
+      ...notAllowed,
+      fields: messageForRefusedFields(
+        messages,
+        fields,
+        'Your account can’t change what’s here.'
+      ),
+    };
   }
 
   switch (getResponseStatus(error)) {
     case 400:
     case 422:
-      return describeValidation(getResponseMessages(error), fields, item);
+      return describeValidation(messages, fields, item);
+    case 404:
+      return {
+        title: notSaved,
+        message: `Something that this ${recordName.toLowerCase()} links to can’t be found any more. ${textKept} Choose something else there, then save again.`,
+        fields: messageForRefusedFields(
+          messages,
+          fields,
+          'This can’t be found any more. Choose something else.'
+        ),
+      };
+    case 409:
+      return messages.some((message) => message.includes('too often'))
+        ? {
+            title: notSaved,
+            message: `Other people are changing this ${recordName.toLowerCase()} right now. ${textKept} Wait a minute, then save again.`,
+          }
+        : {
+            title: notSaved,
+            message: `Something here has to be different from every other ${recordName.toLowerCase()}, such as a name or a web address, and it’s already used. ${textKept} Change it, then save again.`,
+          };
     case 413:
       return {
         title: notSaved,

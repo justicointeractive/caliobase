@@ -1,4 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { Type as TransformType } from 'class-transformer';
+import { IsArray, IsNumber, IsString, ValidateNested } from 'class-validator';
 import { ObjectStorageObject } from './object-storage-object.entity';
 
 export type DeleteResult = {
@@ -31,17 +33,23 @@ export class Upload {
 }
 
 export class SignedUploadUrlResult {
+  @IsNumber()
   @ApiProperty()
   part!: number;
 
+  @IsString()
   @ApiProperty()
   etag!: string;
 }
 
 export class CompleteUploadRequest {
+  @IsString()
   @ApiProperty()
   uploadId!: string;
 
+  @IsArray()
+  @ValidateNested({ each: true })
+  @TransformType(() => SignedUploadUrlResult)
   @ApiProperty({ type: [SignedUploadUrlResult] })
   parts!: SignedUploadUrlResult[];
 }

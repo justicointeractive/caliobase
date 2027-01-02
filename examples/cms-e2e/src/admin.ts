@@ -4,7 +4,7 @@ import { signIn, token } from './session';
 
 type ExampleValues = {
   name: string;
-  topic?: { id: string };
+  topic?: { id: string } | null;
   isPublished?: boolean;
   startTime?: string | null;
 };

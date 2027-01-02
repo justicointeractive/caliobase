@@ -182,14 +182,9 @@ describe('auth', () => {
     ).toHaveLength(1);
 
     // don't allow using an empty token
-    expect(
-      await validate(
-        plainToInstance(ResetWithTokenBody, {
-          token: '',
-          password: 'new-password',
-        })
-      )
-    ).toHaveLength(1);
+    await expect(
+      userService.resetWithToken({ token: '', password: 'new-password' })
+    ).rejects.toThrow(UnauthorizedException);
 
     // allow using the token and a new password
     await userService.resetWithToken({

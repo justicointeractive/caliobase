@@ -10,7 +10,7 @@ import {
 import { FileUploadProgressHandler } from '../lib';
 import { assert } from '../lib/assert';
 import { bearerToken } from '../lib/bearerToken';
-import { isSignInExpired } from '../lib/errorResponse';
+import { getResponseStatus } from '../lib/errorResponse';
 import { ICaliobaseApi } from '../lib/ICaliobaseApi';
 import { CaliobaseMember } from '../lib/types';
 import { FullScreenLoader } from '../screens/FullScreenLoader';
@@ -86,7 +86,8 @@ function useUserContextValue() {
       }
     })().catch((err) => {
       console.error(err);
-      if (isSignInExpired(err)) {
+      // Signed out, or not a member any more. Either way, sign in again.
+      if (getResponseStatus(err) === 401) {
         localStorage.removeItem('jwt');
         setAccessToken(null);
       }

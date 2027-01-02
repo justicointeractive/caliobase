@@ -1035,6 +1035,16 @@
       "post": {
         "operationId": "MachineAuthController_exchangeOidcToken",
         "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeMachineOidcTokenDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "",
@@ -2002,7 +2012,8 @@
                 "type": "string",
                 "enum": [
                   "id",
-                  "name"
+                  "name",
+                  "webAddress"
                 ]
               }
             }
@@ -3569,6 +3580,15 @@
           "machineAccessToken"
         ]
       },
+      "ExchangeMachineOidcTokenDto": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "OIDC JWT to exchange. If omitted, the Bearer token from the Authorization header is used."
+          }
+        }
+      },
       "MachineOidcIdentitySummaryDto": {
         "type": "object",
         "properties": {
@@ -3879,6 +3899,10 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "webAddress": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -3971,6 +3995,10 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "webAddress": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -3982,6 +4010,10 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "webAddress": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

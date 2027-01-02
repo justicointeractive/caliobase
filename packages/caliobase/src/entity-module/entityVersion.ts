@@ -31,6 +31,10 @@ const maxAttempts = 10;
 
 const staleRecord = Symbol('caliobase:stale-record');
 
+export type VersionedWork<T> = (
+  manager: EntityManager
+) => Promise<T | typeof staleRecord>;
+
 export function getVersionProperty(entityType: Type<unknown>) {
   return getMetadataArgsStorage().columns.find(
     (column) =>
@@ -94,7 +98,7 @@ export function withEntityTag<TBody>(
 export async function saveVersioned<T>(
   dataSource: DataSource,
   ifMatch: IfMatch | undefined,
-  save: (manager: EntityManager) => Promise<T | typeof staleRecord>
+  save: VersionedWork<T>
 ): Promise<T> {
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const result = await dataSource.transaction(save);
@@ -114,7 +118,7 @@ export async function saveVersioned<T>(
 export async function deleteIfMatch<T>(
   dataSource: DataSource,
   ifMatch: IfMatch | undefined,
-  deleteRecords: (manager: EntityManager) => Promise<T | typeof staleRecord>
+  deleteRecords: VersionedWork<T>
 ): Promise<T> {
   return await refuseWhenInUse(() =>
     saveVersioned(dataSource, ifMatch, deleteRecords)

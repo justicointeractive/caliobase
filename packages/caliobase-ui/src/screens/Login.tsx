@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  SetURLSearchParams,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { useAsyncEffectState } from 'use-async-effect-state';
 import { Branding } from '../components';
 import { Fieldset } from '../components/Fieldset';
@@ -9,6 +13,7 @@ import { useApiContext } from '../context/ApiContext';
 import { useToastContext } from '../context/ToastContext';
 import { useUserContext } from '../context/UserContext';
 import { CaliobaseOrganization, createInstanceFromFields } from '../lib';
+import { describeAccountProblem, NotMemberError } from '../lib/accountProblem';
 import { CancelationError } from '../lib/CancelationError';
 import { bearerToken } from '../lib/bearerToken';
 import { signInWithProvider } from '../lib/signInWithProvider';
@@ -25,7 +30,9 @@ export function LoginScreen() {
 export function useLogin() {
   const navigate = useNavigate();
   const toast = useToastContext();
-  const [searchParams, setSearchParams] = useSearchParams();
+  // Named so that the published types don't point inside React Router.
+  const [searchParams, setSearchParams]: [URLSearchParams, SetURLSearchParams] =
+    useSearchParams();
   const claimInvitation = searchParams.get('token');
 
   const { api, caliobaseUiConfiguration, root } = useApiContext();
@@ -40,29 +47,18 @@ export function useLogin() {
   );
 
   const onError = useCallback(
-    (err: any) => {
-      if (err == null) {
-        err = { message: 'Unknown error' };
-      } else if (typeof err === 'string') {
-        err = { message: err };
-      } else if (typeof err?.error?.message === 'string') {
-        err = err.error;
-      }
-
+    (err: unknown) => {
       toast.show({
-        message: err.message,
+        message: describeAccountProblem(
+          err,
+          caliobaseUiConfiguration.getBuiltInFields('userProfile')
+        ),
         ...(err instanceof CancelationError
-          ? {
-              level: 'info',
-              title: 'Canceled',
-            }
-          : {
-              level: 'error',
-              title: 'Error',
-            }),
+          ? { level: 'info', title: 'Canceled' }
+          : { level: 'error', title: 'That didn’t work' }),
       });
     },
-    [toast]
+    [caliobaseUiConfiguration, toast]
   );
 
   const [invitation] = useAsyncEffectState(
@@ -95,11 +91,13 @@ export function useLogin() {
       let organizationId = organizationOrInvitation?.id;
 
       if (organizationId == null) {
-        organizationId = (
-          await api.auth.listUserMemberships({
-            headers: { ...bearerToken(userAccessToken) },
-          })
-        ).data[0].organizationId;
+        const { data: memberships } = await api.auth.listUserMemberships({
+          headers: { ...bearerToken(userAccessToken) },
+        });
+        if (memberships.length === 0) {
+          throw new NotMemberError();
+        }
+        organizationId = memberships[0].organizationId;
       }
 
       const {
@@ -207,9 +205,14 @@ export function useLogin() {
 
   const onForgotPassword = useCallback(
     async (props: { email: string }) => {
-      await api.auth.emailResetToken(props);
+      try {
+        await api.auth.emailResetToken(props);
+      } catch (err) {
+        onError(err);
+        throw err;
+      }
     },
-    [api]
+    [api, onError]
   );
 
   return {
@@ -368,12 +371,12 @@ function PasswordLoginFormFragment(props: ReturnType<typeof useLogin>) {
           >
             Log In
           </PendingButton>
-          <button
+          <PendingButton
             className="rounded px-2 py-1 text-indigo-600"
             onClick={() => onForgotPassword({ email })}
           >
             Forgot Password
-          </button>
+          </PendingButton>
           {(allowCreateOwnOrganizations || claimInvitation) && (
             <button
               className="rounded px-2 py-1 text-gray-600"

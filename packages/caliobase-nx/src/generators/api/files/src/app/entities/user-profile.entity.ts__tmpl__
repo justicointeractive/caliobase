@@ -3,6 +3,14 @@ import { Column } from 'typeorm';
 
 @CaliobaseEntity({
   controller: { name: 'user_profile' },
+  accessPolicy: [
+    {
+      effect: 'allow',
+      action: '*',
+      items: ({ user }) => ({ userId: user.user?.id }),
+    },
+  ],
+  organizationOwner: false,
 })
 export class UserProfile extends AbstractUserProfile {
   @Column()

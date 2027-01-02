@@ -24,6 +24,11 @@ const rejected = (...message: string[]) => ({
   error: { statusCode: 400, message },
 });
 
+const refused = (status: number, message: string) => ({
+  status,
+  error: { statusCode: status, message },
+});
+
 describe('describeSaveProblem', () => {
   it.each([
     [
@@ -122,6 +127,49 @@ describe('describeSaveProblem', () => {
     expect(describeSaveProblem(denied, context).action).toBeUndefined();
     expect(describeSaveProblem(denied, context).message).toContain(
       'isn’t allowed'
+    );
+  });
+
+  it.each([
+    // what Caliobase says about a whole record
+    'only members with one of these roles can do this: owner, manager, writer',
+    "user is not authorized to perform 'update' on 'Page'",
+    "user is not authorized to create this 'Page'",
+    "'Page' has no access rule, so nobody can use it",
+    'access token supplied is not applicable to this organization context',
+  ])('knows that "%s" is not about the sign-in', (message) => {
+    const problem = describeSaveProblem(refused(401, message), context);
+    expect(problem.action).toBeUndefined();
+    expect(problem.message).toContain('isn’t allowed');
+    expect(problem.fields).toEqual({});
+  });
+
+  it.each([
+    [401, "user is not authorized to change 'Email' through 'email'"],
+    [401, "user is not authorized to create 'Email' through 'email.domain'"],
+    [401, "only staff can name someone else in 'email'"],
+    [404, "'email.id' does not match a record in this organization"],
+    [400, "'email' can only be a record that is already saved, with its key"],
+    [400, "'email' can't be changed, because it is the key of the record"],
+  ])('shows a %s beside the field it is about: %s', (status, message) => {
+    const problem = describeSaveProblem(refused(status, message), context);
+    expect(Object.keys(problem.fields ?? {})).toEqual(['email']);
+    expect(JSON.stringify(problem)).not.toMatch(/'|record|organization/);
+  });
+
+  it.each([
+    "'Page', or a record inside it, has a value that is already used",
+    "'Page' already has a record with this key",
+  ])('says that a value is already used: %s', (message) => {
+    const problem = describeSaveProblem(refused(409, message), context);
+    expect(problem.message).toContain('it’s already used');
+    expect(problem.message).toContain('Everything you typed is still here.');
+  });
+
+  it('says when other people keep changing the record', () => {
+    const error = refused(409, 'this record is being changed too often');
+    expect(describeSaveProblem(error, context).message).toContain(
+      'Other people are changing this staff member'
     );
   });
 

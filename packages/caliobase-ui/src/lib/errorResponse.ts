@@ -46,17 +46,16 @@ export function isConnectionFailure(error: unknown) {
   );
 }
 
-const permissionFailure = /not authorized to|not applicable to/i;
-
-/** Caliobase also answers 401 when a signed-in person lacks permission. */
+/**
+ * Caliobase also answers 401 when a signed-in person lacks permission, and then
+ * says what for. It only says `Unauthorized` when it doesn't know who is asking.
+ */
 export function isPermissionFailure(error: unknown) {
   const status = getResponseStatus(error);
   return (
     status === 403 ||
     (status === 401 &&
-      getResponseMessages(error).some((message) =>
-        permissionFailure.test(message)
-      ))
+      getResponseMessages(error).some((message) => message !== 'Unauthorized'))
   );
 }
 

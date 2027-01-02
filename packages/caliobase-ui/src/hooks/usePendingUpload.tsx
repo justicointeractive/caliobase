@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { useLatestValueRef } from 'use-async-effect-state';
 import { useFormContext } from '../components/data/FormContext';
 import { ContentField } from '../lib';
-import { isConnectionFailure, isSignInExpired } from '../lib/errorResponse';
+import {
+  isConnectionFailure,
+  isPermissionFailure,
+  isSignInExpired,
+} from '../lib/errorResponse';
 import { FieldSaveError } from '../lib/recordProblem';
 
 /**
@@ -53,6 +57,9 @@ export function usePendingUpload(
 }
 
 function describeUploadFailure(error: unknown) {
+  if (isPermissionFailure(error)) {
+    return 'Your account isn’t allowed to add files. Ask a manager of this website for help.';
+  }
   return isConnectionFailure(error)
     ? 'This couldn’t be uploaded. Check your internet connection, then save again.'
     : 'This couldn’t be uploaded. Save again, or choose a different file.';

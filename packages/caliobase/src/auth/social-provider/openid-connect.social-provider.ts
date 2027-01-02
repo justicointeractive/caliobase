@@ -87,6 +87,9 @@ export class OpenIdConnectSocialProvider<
     assert(client);
 
     const nonce = generators.nonce();
+    // the page that started the sign-in reads this from the address, and
+    // compares it with the one that comes back
+    const state = generators.state();
     const authUrl = client.authorizationUrl({
       response_type: this.options.responseType.join(' '),
       response_mode: this.options.responseMode,
@@ -96,6 +99,7 @@ export class OpenIdConnectSocialProvider<
         ...(this.options.additionalScopes ?? []),
       ].join(' '),
       nonce,
+      state,
     });
 
     return { nonce, authUrl };

@@ -71,6 +71,9 @@ jobs:
       
     - name: Run build
       run: npm run build
+
+    - name: Check that each package declares what its build uses
+      run: npm run test:dependencies
       
     - name: Cleanup test infrastructure
       if: always()

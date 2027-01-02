@@ -22,6 +22,10 @@ import { Topic } from './topic.entity';
   controller: {
     name: 'example',
   },
+  accessPolicy: [
+    { effect: 'allow', action: '*', users: { role: 'writer' } },
+    { effect: 'allow', action: ['get', 'list'] },
+  ],
 })
 export class Example {
   @PrimaryGeneratedPrefixedNanoIdColumn('example')
